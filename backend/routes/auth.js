@@ -226,7 +226,7 @@ router.post('/change-password', authenticateToken, async (req, res) => {
     // Verify current password with bcrypt
     const isValid = await bcrypt.compare(currentPassword, rows[0].password_hash);
     if (!isValid) {
-      return res.status(401).json({ error: 'Current password is incorrect' });
+      return res.status(400).json({ error: 'Current password is incorrect' });
     }
 
     // Hash new password with salt rounds 12
