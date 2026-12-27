@@ -271,6 +271,15 @@ CREATE TABLE IF NOT EXISTS loinc_codes (
 CREATE INDEX idx_loinc_name ON loinc_codes(name);
 
 -- ============================================================
+-- LAB MACHINES TABLE
+-- ============================================================
+CREATE TABLE IF NOT EXISTS lab_machines (
+  id SERIAL PRIMARY KEY,
+  name TEXT,
+  type TEXT
+);
+
+-- ============================================================
 -- 12. LAB ORDERS TABLE
 -- ============================================================
 CREATE TABLE IF NOT EXISTS lab_orders (
@@ -288,6 +297,7 @@ CREATE TABLE IF NOT EXISTS lab_orders (
   collected_by          VARCHAR(150),
   results_received_at   TIMESTAMPTZ,
   lis_accession_number  VARCHAR(100),
+  machine_id            INTEGER REFERENCES lab_machines(id) ON DELETE SET NULL,
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW()
 );
@@ -339,15 +349,6 @@ CREATE TABLE IF NOT EXISTS lab_results (
 
 CREATE INDEX idx_lab_result_test ON lab_results(order_test_id);
 CREATE INDEX idx_lab_result_critical ON lab_results(is_critical);
-
--- ============================================================
--- LAB MACHINES TABLE
--- ============================================================
-CREATE TABLE IF NOT EXISTS lab_machines (
-  id SERIAL PRIMARY KEY,
-  name TEXT,
-  type TEXT
-);
 
 -- ============================================================
 -- 15. DOCTOR ORDERS TABLE
