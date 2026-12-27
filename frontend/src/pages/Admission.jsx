@@ -67,6 +67,17 @@ export default function Admission() {
 
   function set(field, val) { setForm(f => ({ ...f, [field]: val })); }
 
+  // After a refused request, drop beds someone else has taken but keep the error on screen
+  async function refreshBeds() {
+    try {
+      const free = await api.getAvailableBeds();
+      const stillFree = id => (free.some(b => b.bed_id === id) ? id : '');
+      setBeds(free);
+      setForm(f => ({ ...f, bed_id: stillFree(f.bed_id) }));
+      setTransferBedId(stillFree);
+    } catch {}
+  }
+
   async function handleAdmit(e) {
     e.preventDefault(); setSaving(true); setError('');
     try {
@@ -82,7 +93,7 @@ export default function Admission() {
         showFhir('✅ FHIR ADT A01 (Admit) sent to HIE');
       } catch { showFhir('⚠️ ADT message failed — patient admitted'); }
       setShowAdmit(false); setForm(EMPTY_ADMIT); setPtSearch(''); loadAll();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); refreshBeds(); }
     finally { setSaving(false); }
   }
 
@@ -146,7 +157,7 @@ export default function Admission() {
       } catch { showFhir('⚠️ FHIR ADT message failed'); }
       setShowTransfer(null); setTransferBedId(''); setTransferFacility('');
       setTransferAddress(''); setTransferReason(''); loadAll();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); refreshBeds(); }
     finally { setSaving(false); }
   }
 

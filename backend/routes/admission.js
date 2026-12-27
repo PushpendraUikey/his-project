@@ -8,6 +8,32 @@ const router = Router();
 // Doctors may only list available beds and transfer patients; everything else is admission desk only
 const admissionDeskOnly = requireRole(['admission_desk']);
 
+const NO_PATIENT_IN_BED = `NOT EXISTS (
+  SELECT 1 FROM admissions a WHERE a.bed_id = b.bed_id AND a.status = 'admitted')`;
+const BED_TAKEN = 'This bed is no longer available. Please choose another bed.';
+const ALREADY_LEFT = 'This patient has already been discharged or transferred out.';
+
+// Marks a free bed occupied. The check and the update are one statement, so if two
+// requests want the same bed only one gets it. Returns false if the bed is not free.
+async function claimBed(client, bed_id) {
+  const { rowCount } = await client.query(
+    `UPDATE beds b SET status='occupied', status_updated_at=NOW()
+     WHERE b.bed_id=$1 AND b.status='available' AND ${NO_PATIENT_IN_BED}`,
+    [bed_id]
+  );
+  return rowCount === 1;
+}
+
+// Call after the admission has been moved or closed. Keeps the bed occupied if
+// another admitted patient is still recorded in it.
+async function releaseBed(client, bed_id) {
+  await client.query(
+    `UPDATE beds b SET status='available', status_updated_at=NOW()
+     WHERE b.bed_id=$1 AND ${NO_PATIENT_IN_BED}`,
+    [bed_id]
+  );
+}
+
 // Available beds
 router.get('/beds', async (_req, res, next) => {
   try {
@@ -15,7 +41,7 @@ router.get('/beds', async (_req, res, next) => {
       `SELECT b.bed_id, b.bed_number, b.bed_type, b.status,
               w.ward_name, w.ward_code, w.ward_type, w.department
        FROM beds b JOIN wards w ON w.ward_id = b.ward_id
-       WHERE b.status = 'available' AND w.is_active = true
+       WHERE b.status = 'available' AND w.is_active = true AND ${NO_PATIENT_IN_BED}
        ORDER BY w.ward_name, b.bed_number`
     );
     res.json(rows);
@@ -101,6 +127,11 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
       }
     }
 
+    if (bed_id && !(await claimBed(client, bed_id))) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: BED_TAKEN });
+    }
+
     // Auto admission number
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const { rows: [{ count }] } = await client.query('SELECT COUNT(*) FROM admissions');
@@ -118,14 +149,6 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
        admission_type, admission_source || null,
        chief_complaint || null, diagnosis_primary || null]
     );
-
-    // Mark bed occupied
-    if (bed_id) {
-      await client.query(
-        `UPDATE beds SET status='occupied', status_updated_at=NOW() WHERE bed_id=$1`,
-        [bed_id]
-      );
-    }
 
     // Audit log (ENHANCED with performed_by)
     await client.query(
@@ -162,9 +185,14 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
 
     // Doctor must have explicitly approved for discharge (not transfer / continue)
     const { rows: [admission] } = await client.query(
-      `SELECT bed_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1`,
+      `SELECT status, bed_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1 FOR UPDATE`,
       [admission_id]
     );
+
+    if (admission && admission.status !== 'admitted') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: ALREADY_LEFT });
+    }
 
     if (!admission?.discharge_approved || admission.discharge_decision !== 'discharge') {
       await client.query('ROLLBACK');
@@ -190,12 +218,7 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
       [admission_id]
     );
 
-    if (admission?.bed_id) {
-      await client.query(
-        `UPDATE beds SET status='available', status_updated_at=NOW() WHERE bed_id=$1`,
-        [admission.bed_id]
-      );
-    }
+    if (admission.bed_id) await releaseBed(client, admission.bed_id);
 
     // Audit log (ENHANCED with performed_by)
     await client.query(
@@ -234,9 +257,14 @@ router.post('/transfer', async (req, res, next) => {
 
     // Doctor must have explicitly approved for transfer
     const { rows: [admission] } = await client.query(
-      'SELECT bed_id, patient_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1',
+      'SELECT status, bed_id, patient_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1 FOR UPDATE',
       [admission_id]
     );
+
+    if (admission && admission.status !== 'admitted') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: ALREADY_LEFT });
+    }
 
     if (!admission?.discharge_approved || admission.discharge_decision !== 'transfer') {
       await client.query('ROLLBACK');
@@ -249,25 +277,20 @@ router.post('/transfer', async (req, res, next) => {
 
     const from_bed_id = admission?.bed_id;
 
-    // Release old bed
-    if (from_bed_id) {
-      await client.query(
-        `UPDATE beds SET status='available', status_updated_at=NOW() WHERE bed_id=$1`,
-        [from_bed_id]
-      );
-    }
-
     // Occupy new bed
-    await client.query(
-      `UPDATE beds SET status='occupied', status_updated_at=NOW() WHERE bed_id=$1`,
-      [to_bed_id]
-    );
+    if (!(await claimBed(client, to_bed_id))) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: BED_TAKEN });
+    }
 
     // Update admission bed and reset discharge_approved
     await client.query(
       `UPDATE admissions SET bed_id=$1, transfer_type='internal', discharge_approved=FALSE, discharge_decision=NULL, updated_at=NOW() WHERE admission_id=$2`,
       [to_bed_id, admission_id]
     );
+
+    // Release old bed
+    if (from_bed_id) await releaseBed(client, from_bed_id);
 
     // Log transfer record
     const { rows: [transfer] } = await client.query(
@@ -313,9 +336,14 @@ router.post('/external-transfer', async (req, res, next) => {
 
     // Doctor must have explicitly approved for transfer
     const { rows: [admission] } = await client.query(
-      'SELECT bed_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1',
+      'SELECT status, bed_id, discharge_approved, discharge_decision FROM admissions WHERE admission_id=$1 FOR UPDATE',
       [admission_id]
     );
+
+    if (admission && admission.status !== 'admitted') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: ALREADY_LEFT });
+    }
 
     if (!admission?.discharge_approved || admission.discharge_decision !== 'transfer') {
       await client.query('ROLLBACK');
@@ -326,20 +354,15 @@ router.post('/external-transfer', async (req, res, next) => {
       });
     }
 
-    // Release bed
-    if (admission?.bed_id) {
-      await client.query(
-        `UPDATE beds SET status='available', status_updated_at=NOW() WHERE bed_id=$1`,
-        [admission.bed_id]
-      );
-    }
-
     // Mark admission as transferred
     await client.query(
       `UPDATE admissions SET status='discharged', transfer_type='external',
        transfer_destination=$1, updated_at=NOW() WHERE admission_id=$2`,
       [to_facility_name, admission_id]
     );
+
+    // Release bed
+    if (admission.bed_id) await releaseBed(client, admission.bed_id);
 
     // Log transfer
     const { rows: [transfer] } = await client.query(
@@ -417,10 +440,14 @@ router.get('/admissions/:id/approval-status', admissionDeskOnly, async (req, res
 router.patch('/beds/:id/status', admissionDeskOnly, async (req, res, next) => {
   try {
     const { status } = req.body;
-    await pool.query(
-      `UPDATE beds SET status=$1, status_updated_at=NOW() WHERE bed_id=$2`,
+    const { rowCount } = await pool.query(
+      `UPDATE beds b SET status=$1, status_updated_at=NOW()
+       WHERE b.bed_id=$2 AND ${NO_PATIENT_IN_BED}`,
       [status, req.params.id]
     );
+    if (!rowCount) {
+      return res.status(409).json({ error: 'Bed status cannot be changed while a patient is in the bed.' });
+    }
     res.json({ message: `Bed status updated to ${status}` });
   } catch (err) { next(err); }
 });

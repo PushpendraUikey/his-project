@@ -4,6 +4,9 @@ import { sendLabResultMessage } from '../services/fhir-messaging.js';
 
 const router = Router();
 
+// Blank form fields are stored as NULL; 0 is a real value and must be kept
+const blankToNull = (value) => (value === '' || value === undefined ? null : value);
+
 // Pending / in-progress lab orders
 router.get('/orders', async (req, res, next) => {
   try {
@@ -147,8 +150,8 @@ router.post('/results', async (req, res, next) => {
           reference_range_low, reference_range_high, abnormal_flag, result_status, is_critical)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'final',$9)
        RETURNING *`,
-      [order_test_id, validated_by, numeric_value || null, text_value || null,
-       unit || null, reference_range_low || null, reference_range_high || null,
+      [order_test_id, validated_by, blankToNull(numeric_value), text_value || null,
+       unit || null, blankToNull(reference_range_low), blankToNull(reference_range_high),
        abnormal_flag || null, is_critical || false]
     );
 
