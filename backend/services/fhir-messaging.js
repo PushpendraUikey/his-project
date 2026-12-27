@@ -309,8 +309,9 @@ export async function sendLabResultMessage(dbClient, labOrderId, triggeredBy = n
   if (!labOrder) throw new Error('Lab order not found for FHIR message generation');
 
   const { rows: orderTests } = await query.query(
-    `SELECT lot.*, ltd.test_code, ltd.test_name, ltd.loinc_code, ltd.category, ltd.specimen_required
-     FROM lab_order_tests lot JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
+    `SELECT lot.*, ltd.test_code, COALESCE(ltd.test_name, lot.test_name) AS test_name,
+            COALESCE(ltd.loinc_code, lot.loinc_code) AS loinc_code, ltd.category, ltd.specimen_required
+     FROM lab_order_tests lot LEFT JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
      WHERE lot.lab_order_id=$1`, [labOrderId]);
 
   const { rows: results } = await query.query(

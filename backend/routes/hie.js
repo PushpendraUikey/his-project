@@ -626,9 +626,10 @@ router.post('/lab-result', requireRole(['lab_technician']), async (req, res, nex
     if (!labOrder) return res.status(404).json({ error: 'Lab order not found' });
 
     const { rows: orderTests } = await pool.query(
-      `SELECT lot.*, ltd.test_code, ltd.test_name, ltd.loinc_code, ltd.category, ltd.specimen_required
+      `SELECT lot.*, ltd.test_code, COALESCE(ltd.test_name, lot.test_name) AS test_name,
+              COALESCE(ltd.loinc_code, lot.loinc_code) AS loinc_code, ltd.category, ltd.specimen_required
        FROM lab_order_tests lot
-       JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
+       LEFT JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
        WHERE lot.lab_order_id=$1`, [lab_order_id]
     );
 
@@ -712,9 +713,10 @@ router.get('/fhir/DiagnosticReport/:id', requireRole(['admin']), async (req, res
     if (!labOrder) return res.status(404).json({ error: 'Lab order not found' });
 
     const { rows: orderTests } = await pool.query(
-      `SELECT lot.*, ltd.test_code, ltd.test_name, ltd.loinc_code, ltd.category
+      `SELECT lot.*, ltd.test_code, COALESCE(ltd.test_name, lot.test_name) AS test_name,
+              COALESCE(ltd.loinc_code, lot.loinc_code) AS loinc_code, ltd.category
        FROM lab_order_tests lot
-       JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
+       LEFT JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
        WHERE lot.lab_order_id=$1`, [req.params.id]
     );
     const { rows: results } = await pool.query(
