@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import pool from '../db.js';
+import { requireRole } from './auth.js';
 
 const router = Router();
+
+// The admission desk may only search patients; everything else is registration only
+const registrationOnly = requireRole(['registration_desk']);
 
 // Validation helpers
 const validateFirstName = (name) => {
@@ -179,7 +183,7 @@ router.get('/patients', async (req, res) => {
 });
 
 // GET /patients/:id - Get patient with insurance AND version history
-router.get('/patients/:id', async (req, res) => {
+router.get('/patients/:id', registrationOnly, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -207,7 +211,7 @@ router.get('/patients/:id', async (req, res) => {
 });
 
 // GET /patients/:id/versions - Get all version snapshots for a patient
-router.get('/patients/:id/versions', async (req, res) => {
+router.get('/patients/:id/versions', registrationOnly, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -227,7 +231,7 @@ router.get('/patients/:id/versions', async (req, res) => {
 });
 
 // POST /patients - Register new patient with strong validations
-router.post('/patients', async (req, res) => {
+router.post('/patients', registrationOnly, async (req, res) => {
   const client = await pool.connect();
 
   try {
@@ -341,7 +345,7 @@ router.post('/patients', async (req, res) => {
 });
 
 // PUT /patients/:id - Update patient with versioning
-router.put('/patients/:id', async (req, res) => {
+router.put('/patients/:id', registrationOnly, async (req, res) => {
   const client = await pool.connect();
 
   try {

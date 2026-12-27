@@ -21,7 +21,7 @@ app.use(cors());
 app.use(express.json());
 
 // ── Module routes ──────────────────────────────────────────
-app.use('/api/registration', registrationRoutes);
+app.use('/api/registration', authenticateToken, requireRole(['registration_desk', 'admission_desk']), registrationRoutes);
 app.use('/api/admission',    admissionRoutes);
 app.use('/api/nurse',        authenticateToken, requireRole(['nurse']), nurseRoutes);
 app.use('/api/doctor',       authenticateToken, requireRole(['doctor']), doctorRoutes);
