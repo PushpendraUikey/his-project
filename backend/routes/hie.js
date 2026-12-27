@@ -559,7 +559,7 @@ router.get('/messages/:id', requireRole(['admin']), async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/adt', requireRole(['admission_desk', 'doctor']), async (req, res, next) => {
   try {
-    const { admission_id, event_type, triggered_by, destination = 'internal' } = req.body;
+    const { admission_id, event_type, destination = 'internal' } = req.body;
 
     if (!admission_id || !event_type) {
       return res.status(400).json({ error: 'admission_id and event_type required' });
@@ -598,7 +598,7 @@ router.post('/adt', requireRole(['admission_desk', 'doctor']), async (req, res, 
        VALUES ($1,$2,$3,$4,$5,$6,'outbound','sent',$7,$8)
        RETURNING *`,
       [bundle.id, evt.type, event_type, patient.patient_id, admission_id,
-       JSON.stringify(bundle), destination, triggered_by || null]
+       JSON.stringify(bundle), destination, req.user.provider_id]
     );
 
     res.status(201).json({
@@ -616,7 +616,7 @@ router.post('/adt', requireRole(['admission_desk', 'doctor']), async (req, res, 
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/lab-result', requireRole(['lab_technician']), async (req, res, next) => {
   try {
-    const { lab_order_id, triggered_by } = req.body;
+    const { lab_order_id } = req.body;
     if (!lab_order_id) return res.status(400).json({ error: 'lab_order_id required' });
 
     // Fetch lab order with tests and results
@@ -668,7 +668,7 @@ router.post('/lab-result', requireRole(['lab_technician']), async (req, res, nex
        VALUES ($1,'ORU_R01','LAB_RESULT',$2,$3,$4,$5,'outbound','sent','internal',$6)
        RETURNING *`,
       [bundle.id, labOrder.patient_id, labOrder.admission_id, lab_order_id,
-       JSON.stringify(bundle), triggered_by || null]
+       JSON.stringify(bundle), req.user.provider_id]
     );
 
     res.status(201).json({
