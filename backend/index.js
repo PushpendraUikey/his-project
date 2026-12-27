@@ -22,7 +22,7 @@ app.use(express.json());
 
 // ── Module routes ──────────────────────────────────────────
 app.use('/api/registration', authenticateToken, requireRole(['registration_desk', 'admission_desk']), registrationRoutes);
-app.use('/api/admission',    admissionRoutes);
+app.use('/api/admission',    authenticateToken, requireRole(['admission_desk', 'doctor']), admissionRoutes);
 app.use('/api/nurse',        authenticateToken, requireRole(['nurse']), nurseRoutes);
 app.use('/api/doctor',       authenticateToken, requireRole(['doctor']), doctorRoutes);
 app.use('/api/lab',          authenticateToken, requireRole(['lab_technician']), labRoutes);

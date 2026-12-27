@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import pool from '../db.js';
 import { sendADTMessage } from '../services/fhir-messaging.js';
+import { requireRole } from './auth.js';
 
 const router = Router();
+
+// Doctors may only list available beds and transfer patients; everything else is admission desk only
+const admissionDeskOnly = requireRole(['admission_desk']);
 
 // Available beds
 router.get('/beds', async (_req, res, next) => {
@@ -19,7 +23,7 @@ router.get('/beds', async (_req, res, next) => {
 });
 
 // All beds with status
-router.get('/beds/all', async (_req, res, next) => {
+router.get('/beds/all', admissionDeskOnly, async (_req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT b.bed_id, b.bed_number, b.bed_type, b.status,
@@ -38,7 +42,7 @@ router.get('/beds/all', async (_req, res, next) => {
 });
 
 // Active providers (doctors)
-router.get('/providers', async (_req, res, next) => {
+router.get('/providers', admissionDeskOnly, async (_req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT provider_id, provider_code, full_name, specialty, role
@@ -50,7 +54,7 @@ router.get('/providers', async (_req, res, next) => {
 });
 
 // Active admissions list (ENHANCED with discharge approval fields)
-router.get('/admissions', async (_req, res, next) => {
+router.get('/admissions', admissionDeskOnly, async (_req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT a.admission_id, a.admission_number, a.admitted_at,
@@ -73,7 +77,7 @@ router.get('/admissions', async (_req, res, next) => {
 });
 
 // Admit patient (ENHANCED with emergency ward enforcement)
-router.post('/admit', async (req, res, next) => {
+router.post('/admit', admissionDeskOnly, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -147,7 +151,7 @@ router.post('/admit', async (req, res, next) => {
 });
 
 // Discharge (ENHANCED with doctor approval check)
-router.post('/discharge', async (req, res, next) => {
+router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -364,7 +368,7 @@ router.post('/external-transfer', async (req, res, next) => {
 });
 
 // Fetch transfers for an admission
-router.get('/transfers/:admissionId', async (req, res, next) => {
+router.get('/transfers/:admissionId', admissionDeskOnly, async (req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT t.*, fb.bed_number AS from_bed, tb.bed_number AS to_bed,
@@ -385,7 +389,7 @@ router.get('/transfers/:admissionId', async (req, res, next) => {
 });
 
 // FEATURE C: Get approval status for a specific admission
-router.get('/admissions/:id/approval-status', async (req, res, next) => {
+router.get('/admissions/:id/approval-status', admissionDeskOnly, async (req, res, next) => {
   try {
     const { rows: [approval] } = await pool.query(
       `SELECT a.admission_id, a.discharge_approved, a.discharge_approved_by,
@@ -406,7 +410,7 @@ router.get('/admissions/:id/approval-status', async (req, res, next) => {
 });
 
 // FEATURE: Manual update of bed status (e.g., dirty to available)
-router.patch('/beds/:id/status', async (req, res, next) => {
+router.patch('/beds/:id/status', admissionDeskOnly, async (req, res, next) => {
   try {
     const { status } = req.body;
     await pool.query(
