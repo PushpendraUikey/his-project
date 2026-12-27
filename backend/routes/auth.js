@@ -28,17 +28,31 @@ const validatePassword = (password) => {
 };
 
 // Middleware to verify JWT - export for reuse
-export const authenticateToken = (req, res, next) => {
+// The account is re-read on every request so deactivation and role changes apply immediately
+export const authenticateToken = async (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
   if (token == null) return res.status(401).json({ error: 'Token required' });
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(401).json({ error: 'Invalid or expired token' });
+  let payload;
+  try {
+    payload = jwt.verify(token, JWT_SECRET);
+  } catch {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+
+  try {
+    const { rows: [user] } = await pool.query(
+      'SELECT provider_id, provider_code, full_name, role, is_active FROM providers WHERE provider_id = $1',
+      [payload.provider_id]
+    );
+    if (!user?.is_active) {
+      return res.status(401).json({ error: 'User account is deactivated' });
+    }
     req.user = user;
     next();
-  });
+  } catch (err) { next(err); }
 };
 
 // Middleware factory to require specific roles
