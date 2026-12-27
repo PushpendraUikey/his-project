@@ -125,7 +125,14 @@ export default function Doctor() {
       // Reload patient list
       load();
       setSelected(null); setContext(null);
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      setError(e.message);
+      // Drop beds someone else has taken but keep the error on screen
+      api.getAvailableBeds().then(free => {
+        setAvailBeds(free);
+        setTxBedId(id => (free.some(b => b.bed_id === id) ? id : ''));
+      }).catch(() => {});
+    }
     finally { setSaving(false); }
   }
 
