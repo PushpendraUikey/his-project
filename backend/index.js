@@ -27,7 +27,7 @@ app.use('/api/nurse',        authenticateToken, requireRole(['nurse']), nurseRou
 app.use('/api/doctor',       authenticateToken, requireRole(['doctor']), doctorRoutes);
 app.use('/api/lab',          authenticateToken, requireRole(['lab_technician']), labRoutes);
 app.use('/api/auth',         authRoutes);
-app.use('/api/hie',          hieRoutes);
+app.use('/api/hie',          authenticateToken, hieRoutes);
 app.use('/api/loinc',        authenticateToken, requireRole(['doctor']), loincRoutes);
 app.use('/api/icd',          authenticateToken, requireRole(['doctor']), icdRoutes);
 app.use('/api/admin',        authenticateToken, requireRole(['admin']), adminRoutes);
