@@ -82,7 +82,8 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
   try {
     await client.query('BEGIN');
     const { patient_id, bed_id, admitting_provider_id, attending_provider_id,
-            admission_type, admission_source, chief_complaint, diagnosis_primary, performed_by } = req.body;
+            admission_type, admission_source, chief_complaint, diagnosis_primary } = req.body;
+    const performed_by = req.user.provider_id;
 
     // FEATURE A: Emergency ward enforcement
     if (admission_type === 'emergency' && bed_id) {
@@ -130,14 +131,14 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
     await client.query(
       `INSERT INTO adt_audit_log (admission_id, event_type, event_description, performed_by)
        VALUES ($1,'ADMIT','Patient admitted via admission desk',$2)`,
-      [admission.admission_id, performed_by || null]
+      [admission.admission_id, performed_by]
     );
 
     await client.query('COMMIT');
 
     // FHIR: Generate and log ADT_A01 (Admit) message
     try {
-      await sendADTMessage(null, admission.admission_id, 'ADMIT', performed_by || admitting_provider_id);
+      await sendADTMessage(null, admission.admission_id, 'ADMIT', performed_by);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A01:', fhirErr.message);
       // Non-blocking — admission succeeded, FHIR logging is best-effort
@@ -155,8 +156,9 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { admission_id, discharging_provider_id, discharge_disposition,
-            discharge_condition, discharge_summary, follow_up_required, follow_up_date, performed_by } = req.body;
+    const { admission_id, discharge_disposition,
+            discharge_condition, discharge_summary, follow_up_required, follow_up_date } = req.body;
+    const performed_by = req.user.provider_id;
 
     // Doctor must have explicitly approved for discharge (not transfer / continue)
     const { rows: [admission] } = await client.query(
@@ -178,7 +180,7 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
          (admission_id, discharging_provider_id, discharge_disposition,
           discharge_condition, discharge_summary, follow_up_required, follow_up_date)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [admission_id, discharging_provider_id, discharge_disposition,
+      [admission_id, performed_by, discharge_disposition,
        discharge_condition || null, discharge_summary || null,
        follow_up_required || false, follow_up_date || null]
     );
@@ -199,14 +201,14 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
     await client.query(
       `INSERT INTO adt_audit_log (admission_id, event_type, event_description, performed_by)
        VALUES ($1,'DISCHARGE','Patient discharged',$2)`,
-      [admission_id, performed_by || null]
+      [admission_id, performed_by]
     );
 
     await client.query('COMMIT');
 
     // FHIR: Generate and log ADT_A03 (Discharge) message
     try {
-      await sendADTMessage(null, admission_id, 'DISCHARGE', performed_by || discharging_provider_id);
+      await sendADTMessage(null, admission_id, 'DISCHARGE', performed_by);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A03:', fhirErr.message);
     }
@@ -222,7 +224,8 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
 router.post('/transfer', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { admission_id, to_bed_id, reason, ordered_by } = req.body;
+    const { admission_id, to_bed_id, reason } = req.body;
+    const ordered_by = req.user.provider_id;
     if (!admission_id || !to_bed_id) {
       return res.status(400).json({ error: 'admission_id and to_bed_id required' });
     }
@@ -270,14 +273,14 @@ router.post('/transfer', async (req, res, next) => {
     const { rows: [transfer] } = await client.query(
       `INSERT INTO patient_transfers (admission_id, transfer_type, from_bed_id, to_bed_id, reason, ordered_by, transfer_status, transferred_at)
        VALUES ($1,'internal',$2,$3,$4,$5,'completed',NOW()) RETURNING *`,
-      [admission_id, from_bed_id || null, to_bed_id, reason || null, ordered_by || null]
+      [admission_id, from_bed_id || null, to_bed_id, reason || null, ordered_by]
     );
 
     // ADT audit (ENHANCED with performed_by)
     await client.query(
       `INSERT INTO adt_audit_log (admission_id, event_type, event_description, performed_by)
        VALUES ($1,'TRANSFER','Internal patient transfer to new bed',$2)`,
-      [admission_id, ordered_by || null]
+      [admission_id, ordered_by]
     );
 
     await client.query('COMMIT');
@@ -300,7 +303,8 @@ router.post('/transfer', async (req, res, next) => {
 router.post('/external-transfer', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { admission_id, to_facility_name, to_facility_address, reason, ordered_by } = req.body;
+    const { admission_id, to_facility_name, to_facility_address, reason } = req.body;
+    const ordered_by = req.user.provider_id;
     if (!admission_id || !to_facility_name) {
       return res.status(400).json({ error: 'admission_id and to_facility_name required' });
     }
@@ -341,14 +345,14 @@ router.post('/external-transfer', async (req, res, next) => {
     const { rows: [transfer] } = await client.query(
       `INSERT INTO patient_transfers (admission_id, transfer_type, from_bed_id, to_facility_name, to_facility_address, reason, ordered_by, transfer_status, transferred_at)
        VALUES ($1,'external',$2,$3,$4,$5,$6,'completed',NOW()) RETURNING *`,
-      [admission_id, admission?.bed_id || null, to_facility_name, to_facility_address || null, reason || null, ordered_by || null]
+      [admission_id, admission?.bed_id || null, to_facility_name, to_facility_address || null, reason || null, ordered_by]
     );
 
     // ADT audit (ENHANCED with performed_by)
     await client.query(
       `INSERT INTO adt_audit_log (admission_id, event_type, event_description, performed_by)
        VALUES ($1,'TRANSFER','External transfer to ' || $2,$3)`,
-      [admission_id, to_facility_name, ordered_by || null]
+      [admission_id, to_facility_name, ordered_by]
     );
 
     await client.query('COMMIT');

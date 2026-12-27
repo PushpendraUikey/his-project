@@ -97,7 +97,8 @@ router.post('/orders', async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { admission_id, doctor_id, order_type, notes, tests, priority } = req.body;
+    const { admission_id, order_type, notes, tests, priority } = req.body;
+    const doctor_id = req.user.provider_id;
 
     let lab_order_id = null;
 
@@ -169,7 +170,8 @@ router.get('/doctors', async (_req, res, next) => {
 router.post('/approve-discharge', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    const { admission_id, doctor_id, decision, notes } = req.body;
+    const { admission_id, decision, notes } = req.body;
+    const doctor_id = req.user.provider_id;
 
     // Validate decision
     if (!['discharge', 'transfer', 'continue'].includes(decision)) {
