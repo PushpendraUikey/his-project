@@ -51,13 +51,13 @@ router.get('/orders', async (req, res, next) => {
 // Mark specimen collected
 router.patch('/orders/:id/collect', async (req, res, next) => {
   try {
-    const { collected_by, specimen_type } = req.body;
+    const { specimen_type } = req.body;
     await pool.query(
       `UPDATE lab_orders SET
          order_status='collected', collected_at=NOW(),
          collected_by=$1, specimen_type=$2, updated_at=NOW()
        WHERE lab_order_id=$3`,
-      [collected_by, specimen_type, req.params.id]
+      [req.user.full_name, specimen_type, req.params.id]
     );
     res.json({ message: 'Specimen marked collected' });
   } catch (err) { next(err); }
@@ -136,8 +136,9 @@ router.post('/results', async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { order_test_id, lab_order_id, validated_by, numeric_value, text_value,
+    const { order_test_id, lab_order_id, numeric_value, text_value,
             unit, reference_range_low, reference_range_high, abnormal_flag, is_critical } = req.body;
+    const validated_by = req.user.provider_id;
 
     // Insert result
     const { rows: [result] } = await client.query(
@@ -146,7 +147,7 @@ router.post('/results', async (req, res, next) => {
           reference_range_low, reference_range_high, abnormal_flag, result_status, is_critical)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'final',$9)
        RETURNING *`,
-      [order_test_id, validated_by || null, numeric_value || null, text_value || null,
+      [order_test_id, validated_by, numeric_value || null, text_value || null,
        unit || null, reference_range_low || null, reference_range_high || null,
        abnormal_flag || null, is_critical || false]
     );
