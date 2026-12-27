@@ -15,7 +15,7 @@
 
 import { Router } from 'express';
 import pool from '../db.js';
-import { authenticateToken } from './auth.js';
+import { requireRole } from './auth.js';
 import crypto from 'crypto';
 
 const router = Router();
@@ -516,7 +516,7 @@ async function fetchAdmissionContext(admissionId) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/messages — List HIE message log
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/messages', async (req, res, next) => {
+router.get('/messages', requireRole(['admin']), async (req, res, next) => {
   try {
     const { type, patient_id, limit = 50, offset = 0 } = req.query;
     let q = `SELECT l.*, p.first_name||' '||p.last_name AS patient_name, p.mrn,
@@ -540,7 +540,7 @@ router.get('/messages', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/messages/:id — Get single message with full FHIR bundle
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/messages/:id', async (req, res, next) => {
+router.get('/messages/:id', requireRole(['admin']), async (req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT l.*, p.first_name||' '||p.last_name AS patient_name, p.mrn
@@ -557,7 +557,7 @@ router.get('/messages/:id', async (req, res, next) => {
 // Route: POST /api/hie/adt — Generate + log ADT FHIR message
 // eventType: ADMIT | TRANSFER | DISCHARGE
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/adt', async (req, res, next) => {
+router.post('/adt', requireRole(['admission_desk', 'doctor']), async (req, res, next) => {
   try {
     const { admission_id, event_type, triggered_by, destination = 'internal' } = req.body;
 
@@ -614,7 +614,7 @@ router.post('/adt', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: POST /api/hie/lab-result — Generate + log ORU_R01 FHIR message
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/lab-result', async (req, res, next) => {
+router.post('/lab-result', requireRole(['lab_technician']), async (req, res, next) => {
   try {
     const { lab_order_id, triggered_by } = req.body;
     if (!lab_order_id) return res.status(400).json({ error: 'lab_order_id required' });
@@ -682,7 +682,7 @@ router.post('/lab-result', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/fhir/Patient/:id — FHIR Patient resource
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/fhir/Patient/:id', async (req, res, next) => {
+router.get('/fhir/Patient/:id', requireRole(['admin']), async (req, res, next) => {
   try {
     const { rows } = await pool.query('SELECT * FROM patients WHERE patient_id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Patient not found' });
@@ -694,7 +694,7 @@ router.get('/fhir/Patient/:id', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/fhir/Encounter/:id — FHIR Encounter resource
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/fhir/Encounter/:id', async (req, res, next) => {
+router.get('/fhir/Encounter/:id', requireRole(['admin']), async (req, res, next) => {
   try {
     const ctx = await fetchAdmissionContext(req.params.id);
     if (!ctx.admission) return res.status(404).json({ error: 'Encounter not found' });
@@ -706,7 +706,7 @@ router.get('/fhir/Encounter/:id', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/fhir/DiagnosticReport/:id — FHIR DiagnosticReport
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/fhir/DiagnosticReport/:id', async (req, res, next) => {
+router.get('/fhir/DiagnosticReport/:id', requireRole(['admin']), async (req, res, next) => {
   try {
     const { rows: [labOrder] } = await pool.query('SELECT * FROM lab_orders WHERE lab_order_id=$1', [req.params.id]);
     if (!labOrder) return res.status(404).json({ error: 'Lab order not found' });
@@ -733,7 +733,7 @@ router.get('/fhir/DiagnosticReport/:id', async (req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: GET /api/hie/stats — Summary stats for HIE dashboard
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/stats', async (_req, res, next) => {
+router.get('/stats', requireRole(['admin']), async (_req, res, next) => {
   try {
     const { rows } = await pool.query(`
       SELECT
@@ -754,7 +754,7 @@ router.get('/stats', async (_req, res, next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Route: POST /api/hie/receive — Receive incoming FHIR Bundle (HIE Inbound)
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/receive', async (req, res, next) => {
+router.post('/receive', requireRole(['admin']), async (req, res, next) => {
   try {
     const bundle = req.body;
     if (!bundle || bundle.resourceType !== 'Bundle') {

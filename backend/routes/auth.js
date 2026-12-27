@@ -4,7 +4,10 @@ import jwt from 'jsonwebtoken';
 import pool from '../db.js';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'your_super_secret_key_change_me';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET is not set. Add it to backend/.env (see env.example).');
+}
 
 // Password validation policy
 const validatePassword = (password) => {
@@ -32,7 +35,7 @@ export const authenticateToken = (req, res, next) => {
   if (token == null) return res.status(401).json({ error: 'Token required' });
 
   jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.status(403).json({ error: 'Invalid token' });
+    if (err) return res.status(401).json({ error: 'Invalid or expired token' });
     req.user = user;
     next();
   });

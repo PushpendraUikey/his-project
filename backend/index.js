@@ -21,15 +21,15 @@ app.use(cors());
 app.use(express.json());
 
 // ── Module routes ──────────────────────────────────────────
-app.use('/api/registration', registrationRoutes);
-app.use('/api/admission',    admissionRoutes);
-app.use('/api/nurse',        nurseRoutes);
-app.use('/api/doctor',       doctorRoutes);
-app.use('/api/lab',          labRoutes);
+app.use('/api/registration', authenticateToken, requireRole(['registration_desk', 'admission_desk']), registrationRoutes);
+app.use('/api/admission',    authenticateToken, requireRole(['admission_desk', 'doctor']), admissionRoutes);
+app.use('/api/nurse',        authenticateToken, requireRole(['nurse']), nurseRoutes);
+app.use('/api/doctor',       authenticateToken, requireRole(['doctor']), doctorRoutes);
+app.use('/api/lab',          authenticateToken, requireRole(['lab_technician']), labRoutes);
 app.use('/api/auth',         authRoutes);
-app.use('/api/hie',          hieRoutes);
-app.use('/api/loinc',        loincRoutes);
-app.use('/api/icd',          icdRoutes);
+app.use('/api/hie',          authenticateToken, hieRoutes);
+app.use('/api/loinc',        authenticateToken, requireRole(['doctor']), loincRoutes);
+app.use('/api/icd',          authenticateToken, requireRole(['doctor']), icdRoutes);
 app.use('/api/admin',        authenticateToken, requireRole(['admin']), adminRoutes);
 
 // ── Health check ───────────────────────────────────────────
