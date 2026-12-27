@@ -169,13 +169,14 @@ router.get('/doctors', async (_req, res, next) => {
 router.post('/approve-discharge', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
     const { admission_id, doctor_id, decision, notes } = req.body;
 
     // Validate decision
     if (!['discharge', 'transfer', 'continue'].includes(decision)) {
       return res.status(400).json({ error: 'Invalid decision. Must be one of: discharge, transfer, continue' });
     }
+
+    await client.query('BEGIN');
 
     // Determine discharge_approved boolean and event_type
     const discharge_approved = decision === 'discharge' || decision === 'transfer';

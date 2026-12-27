@@ -218,11 +218,12 @@ router.post('/discharge', async (req, res, next) => {
 router.post('/transfer', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
     const { admission_id, to_bed_id, reason, ordered_by } = req.body;
     if (!admission_id || !to_bed_id) {
       return res.status(400).json({ error: 'admission_id and to_bed_id required' });
     }
+
+    await client.query('BEGIN');
 
     // Doctor must have explicitly approved for transfer
     const { rows: [admission] } = await client.query(
@@ -295,11 +296,12 @@ router.post('/transfer', async (req, res, next) => {
 router.post('/external-transfer', async (req, res, next) => {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
     const { admission_id, to_facility_name, to_facility_address, reason, ordered_by } = req.body;
     if (!admission_id || !to_facility_name) {
       return res.status(400).json({ error: 'admission_id and to_facility_name required' });
     }
+
+    await client.query('BEGIN');
 
     // Doctor must have explicitly approved for transfer
     const { rows: [admission] } = await client.query(
