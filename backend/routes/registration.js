@@ -245,8 +245,7 @@ router.post('/patients', registrationOnly, async (req, res) => {
       national_id,
       email,
       blood_group,
-      insurance,
-      created_by
+      insurance
     } = req.body;
 
     // Validate all required and optional fields
@@ -311,7 +310,7 @@ router.post('/patients', registrationOnly, async (req, res) => {
       email || null,
       blood_group ? blood_group.toUpperCase() : null,
       1,
-      created_by || null
+      req.user.provider_id
     ];
 
     const result = await client.query(insertQuery, values);
@@ -360,8 +359,7 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
       national_id,
       email,
       blood_group,
-      insurance,
-      updated_by
+      insurance
     } = req.body;
 
     // Validate all fields
@@ -428,7 +426,7 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
       currentPatient.national_id,
       currentPatient.email,
       currentPatient.blood_group,
-      updated_by || null
+      req.user.provider_id
     ];
 
     await client.query(versionInsertQuery, versionValues);
@@ -470,7 +468,7 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
       email || null,
       blood_group ? blood_group.toUpperCase() : null,
       nextVersion,
-      updated_by || null,
+      req.user.provider_id,
       id
     ];
 
