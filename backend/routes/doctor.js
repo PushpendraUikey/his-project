@@ -249,7 +249,7 @@ router.get('/pending-approvals', async (req, res, next) => {
     const { doctor_id } = req.query;
     let query = `
       SELECT a.admission_id, a.admission_number, a.admitted_at,
-             a.chief_complaint, a.ward_id, a.bed_id,
+             a.chief_complaint, b.ward_id, a.bed_id,
              p.patient_id, p.first_name || ' ' || p.last_name AS patient_name,
              p.mrn,
              b.bed_number, w.ward_name,
