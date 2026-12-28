@@ -305,7 +305,7 @@ function buildFHIRServiceRequest(labOrder, patient, orderedBy) {
       system: 'urn:oid:2.16.840.1.113883.19.5.99999.5',
       value: labOrder.order_number,
     }],
-    status: labOrder.order_status === 'resulted' ? 'completed' : 'active',
+    status: ['resulted', 'verified'].includes(labOrder.order_status) ? 'completed' : 'active',
     intent: 'order',
     category: [{
       coding: [{
@@ -376,8 +376,8 @@ function buildFHIRObservation(orderTest, result, labDef) {
       }],
       text: labDef.test_name,
     },
-    effectiveDateTime: result.reported_at || new Date().toISOString(),
-    issued: result.reported_at || new Date().toISOString(),
+    effectiveDateTime: result.resulted_at,
+    issued: result.validated_at || result.resulted_at,
   };
 
   if (result.numeric_value !== null && result.numeric_value !== undefined) {
@@ -389,6 +389,11 @@ function buildFHIRObservation(orderTest, result, labDef) {
     };
   } else if (result.text_value) {
     obs.valueString = result.text_value;
+  }
+
+  // A comment next to a number, e.g. "Simulated Result", must travel with it
+  if (obs.valueQuantity && result.text_value) {
+    obs.note = [{ text: result.text_value }];
   }
 
   if (result.reference_range_low || result.reference_range_high) {
@@ -425,6 +430,7 @@ function buildFHIRDiagnosticReport(labOrder, orderTests, results, labDefs, obser
     collected:  'preliminary',
     processing: 'partial',
     resulted:   'final',
+    verified:   'final',
     cancelled:  'cancelled',
   };
 
