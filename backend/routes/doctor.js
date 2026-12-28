@@ -63,21 +63,26 @@ router.get('/patient/:admissionId', async (req, res, next) => {
          JOIN providers pr ON pr.provider_id=doc.doctor_id
          WHERE doc.admission_id=$1 ORDER BY doc.created_at DESC`, [id]),
       pool.query(
-        `SELECT lo.order_number, lo.ordered_at, lo.order_status, lo.priority,
+        // Only released results are joined, so a resulted test without one is unverified
+        `SELECT lo.order_number, lo.ordered_at, lo.priority,
+                CASE WHEN lo.order_status='resulted' AND bool_or(lot.individual_status='resulted' AND lr.result_id IS NULL)
+                     THEN 'awaiting verification' ELSE lo.order_status END AS order_status,
                 json_agg(json_build_object(
-                  'test_name', lot.test_name,
-                  'loinc_code', lot.loinc_code,
-                  'status', lot.individual_status,
+                  'test_name', COALESCE(ltd.test_name, lot.test_name),
+                  'loinc_code', COALESCE(ltd.loinc_code, lot.loinc_code),
+                  'status', CASE WHEN lot.individual_status='resulted' AND lr.result_id IS NULL
+                                 THEN 'awaiting verification' ELSE lot.individual_status END,
                   'result', lr.numeric_value,
                   'text_value', lr.text_value,
                   'unit', lr.unit,
                   'reference_low', lr.reference_range_low,
                   'reference_high', lr.reference_range_high,
                   'flag', lr.abnormal_flag
-                ) ORDER BY lot.test_name) AS tests
+                ) ORDER BY COALESCE(ltd.test_name, lot.test_name)) AS tests
          FROM lab_orders lo
          JOIN lab_order_tests lot ON lot.lab_order_id=lo.lab_order_id
-         LEFT JOIN lab_results lr ON lr.order_test_id=lot.order_test_id
+         LEFT JOIN lab_test_definitions ltd ON ltd.test_definition_id=lot.test_definition_id
+         LEFT JOIN lab_results lr ON lr.order_test_id=lot.order_test_id AND lr.result_status IN ('final','amended')
          WHERE lo.admission_id=$1
          GROUP BY lo.lab_order_id ORDER BY lo.ordered_at DESC`, [id]),
     ]);

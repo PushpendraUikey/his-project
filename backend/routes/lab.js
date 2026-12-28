@@ -66,17 +66,19 @@ router.patch('/orders/:id/collect', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Trigger Machine Simulation
+// Trigger Machine Simulation. The results stay unverified until a verifier approves them.
 router.post('/orders/:id/process', async (req, res, next) => {
   const { machine_id } = req.body;
   const lab_order_id = req.params.id;
 
   try {
     // Set to processing and record which machine
-    await pool.query(
-      `UPDATE lab_orders SET order_status='processing', machine_id=$1, updated_at=NOW() WHERE lab_order_id=$2`,
+    const { rowCount: started } = await pool.query(
+      `UPDATE lab_orders SET order_status='processing', machine_id=$1, updated_at=NOW()
+       WHERE lab_order_id=$2 AND order_status='collected'`,
       [machine_id || null, lab_order_id]
     );
+    if (!started) return res.status(409).json({ error: 'This order is not waiting to be processed' });
 
     // Run simulation asynchronously
     setTimeout(async () => {
@@ -84,22 +86,27 @@ router.post('/orders/:id/process', async (req, res, next) => {
       try {
         await client.query('BEGIN');
         
-        // Get all tests for this order
+        // Lock the order, then take the tests a technician has not already entered
+        await client.query(`SELECT 1 FROM lab_orders WHERE lab_order_id=$1 FOR UPDATE`, [lab_order_id]);
         const { rows: tests } = await client.query(
-          `SELECT order_test_id, test_name FROM lab_order_tests WHERE lab_order_id=$1`,
+          `SELECT order_test_id FROM lab_order_tests
+           WHERE lab_order_id=$1 AND individual_status NOT IN ('resulted','verified')`,
           [lab_order_id]
         );
+        if (!tests.length) {
+          await client.query('ROLLBACK');
+          return;
+        }
 
         for (const test of tests) {
           const val = (Math.random() * 100).toFixed(2);
-          const flags = ['N', 'L', 'H'];
-          const flag = flags[Math.floor(Math.random() * flags.length)];
+          const flag = val < 10 ? 'L' : val > 90 ? 'H' : 'N';
 
           await client.query(
             `INSERT INTO lab_results
                (order_test_id, validated_by, numeric_value, text_value, unit,
                 reference_range_low, reference_range_high, abnormal_flag, result_status)
-             VALUES ($1, NULL, $2, 'Simulated Result', 'U/L', '10.00', '90.00', $3, 'final')`,
+             VALUES ($1, NULL, $2, 'Simulated Result', 'U/L', '10.00', '90.00', $3, 'preliminary')`,
             [test.order_test_id, val, flag]
           );
 
@@ -115,13 +122,6 @@ router.post('/orders/:id/process', async (req, res, next) => {
         );
 
         await client.query('COMMIT');
-
-        // FHIR ORU_R01: all tests resulted via machine — generate lab result message
-        try {
-          await sendLabResultMessage(client, lab_order_id, null);
-        } catch (fhirErr) {
-          console.error('[FHIR] Machine simulation ORU_R01 failed:', fhirErr.message);
-        }
       } catch (e) {
         await client.query('ROLLBACK');
         console.error('Machine simulation failed:', e);
@@ -143,6 +143,18 @@ router.post('/results', async (req, res, next) => {
             unit, reference_range_low, reference_range_high, abnormal_flag, is_critical } = req.body;
     const validated_by = req.user.provider_id;
 
+    // Lock the order, then claim the test: each test has one current result
+    await client.query(`SELECT 1 FROM lab_orders WHERE lab_order_id=$1 FOR UPDATE`, [lab_order_id]);
+    const { rowCount: claimed } = await client.query(
+      `UPDATE lab_order_tests SET individual_status='resulted', updated_at=NOW()
+       WHERE order_test_id=$1 AND lab_order_id=$2 AND individual_status NOT IN ('resulted','verified')`,
+      [order_test_id, lab_order_id]
+    );
+    if (!claimed) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'This test already has a result' });
+    }
+
     // Insert result
     const { rows: [result] } = await client.query(
       `INSERT INTO lab_results
@@ -153,12 +165,6 @@ router.post('/results', async (req, res, next) => {
       [order_test_id, validated_by, blankToNull(numeric_value), text_value || null,
        unit || null, blankToNull(reference_range_low), blankToNull(reference_range_high),
        abnormal_flag || null, is_critical || false]
-    );
-
-    // Mark individual test resulted
-    await client.query(
-      `UPDATE lab_order_tests SET individual_status='resulted' WHERE order_test_id=$1`,
-      [order_test_id]
     );
 
     // Check if all tests for this order are resulted
