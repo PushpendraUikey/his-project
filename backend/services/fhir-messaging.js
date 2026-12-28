@@ -301,12 +301,12 @@ export async function sendADTMessage(dbClient, admissionId, eventType, triggered
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Generate and store a FHIR R4 ORU_R01 message when all lab results are complete.
+ * Generate and store a FHIR R4 ORU_R01 message when all lab results are complete and released.
  *
  * @param {object} dbClient - the pg client the caller already holds, or null for pool.
  *   A caller holding a client must pass it: waiting for a second one can freeze the server.
  * @param {string} labOrderId - UUID of the lab order
- * @param {string|null} triggeredBy - provider_id of the lab tech
+ * @param {string|null} triggeredBy - provider_id of the lab tech or verifier
  * @returns {object} - { log_id, message_id, fhir_bundle }
  */
 export async function sendLabResultMessage(dbClient, labOrderId, triggeredBy = null) {
@@ -324,7 +324,7 @@ export async function sendLabResultMessage(dbClient, labOrderId, triggeredBy = n
   const { rows: results } = await query.query(
     `SELECT lr.*, lot.order_test_id as linked_ot FROM lab_results lr
      JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-     WHERE lot.lab_order_id=$1`, [labOrderId]);
+     WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [labOrderId]);
 
   const { rows: [patient] } = await query.query('SELECT * FROM patients WHERE patient_id=$1', [labOrder.patient_id]);
   const { rows: [orderedBy] } = await query.query('SELECT * FROM providers WHERE provider_id=$1', [labOrder.ordering_provider_id]);

@@ -445,7 +445,9 @@ function buildFHIRDiagnosticReport(labOrder, orderTests, results, labDefs, obser
     basedOn: [{
       reference: `ServiceRequest/${labOrder.lab_order_id}`,
     }],
-    status: statusMap[labOrder.order_status] || 'registered',
+    status: results.some(r => r.result_status === 'preliminary')
+      ? 'preliminary'
+      : statusMap[labOrder.order_status] || 'registered',
     category: [{
       coding: [{
         system: 'http://terminology.hl7.org/CodeSystem/v2-0074',
@@ -643,8 +645,11 @@ router.post('/lab-result', requireRole(['lab_technician']), async (req, res, nex
       `SELECT lr.*, lot.order_test_id as linked_ot
        FROM lab_results lr
        JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-       WHERE lot.lab_order_id=$1`, [lab_order_id]
+       WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [lab_order_id]
     );
+    if (results.some(r => r.result_status === 'preliminary')) {
+      return res.status(409).json({ error: 'These results are waiting for verification' });
+    }
 
     const { rows: [patient] } = await pool.query(
       'SELECT * FROM patients WHERE patient_id=$1', [labOrder.patient_id]
@@ -728,7 +733,7 @@ router.get('/fhir/DiagnosticReport/:id', requireRole(['admin']), async (req, res
     const { rows: results } = await pool.query(
       `SELECT lr.* FROM lab_results lr
        JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-       WHERE lot.lab_order_id=$1`, [req.params.id]
+       WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [req.params.id]
     );
     const resultMap = {};
     results.forEach(r => { resultMap[r.order_test_id] = r; });

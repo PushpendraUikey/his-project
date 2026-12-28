@@ -7,6 +7,7 @@ import admissionRoutes     from './routes/admission.js';
 import nurseRoutes         from './routes/nurse.js';
 import doctorRoutes        from './routes/doctor.js';
 import labRoutes           from './routes/lab.js';
+import verifierRoutes      from './routes/verifier.js';
 import authRoutes          from './routes/auth.js';
 import hieRoutes           from './routes/hie.js';
 import adminRoutes         from './routes/admin.js';
@@ -26,6 +27,7 @@ app.use('/api/admission',    authenticateToken, requireRole(['admission_desk', '
 app.use('/api/nurse',        authenticateToken, requireRole(['nurse']), nurseRoutes);
 app.use('/api/doctor',       authenticateToken, requireRole(['doctor']), doctorRoutes);
 app.use('/api/lab',          authenticateToken, requireRole(['lab_technician']), labRoutes);
+app.use('/api/verifier',     authenticateToken, requireRole(['verifier']), verifierRoutes);
 app.use('/api/auth',         authRoutes);
 app.use('/api/hie',          authenticateToken, hieRoutes);
 app.use('/api/loinc',        authenticateToken, requireRole(['doctor']), loincRoutes);
