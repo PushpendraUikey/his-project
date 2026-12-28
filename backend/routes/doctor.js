@@ -105,8 +105,8 @@ router.post('/orders', async (req, res, next) => {
     // If lab order, create lab_order + lab_order_tests
     if (order_type === 'lab' && tests?.length) {
       const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const { rows: [{ count }] } = await client.query('SELECT COUNT(*) FROM lab_orders');
-      const seq = String(parseInt(count) + 1).padStart(5, '0');
+      const { rows: [{ next }] } = await client.query(`SELECT nextval('lab_order_number_seq') AS next`);
+      const seq = String(next).padStart(5, '0');
       const order_number = `LAB-${datePart}-${seq}`;
 
       // Get patient_id from admission

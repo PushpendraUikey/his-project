@@ -214,14 +214,14 @@ function buildBundle(messageType, resources) {
 // ─────────────────────────────────────────────────────────────────────────────
 async function fetchAdmissionContext(dbClient, admissionId) {
   const query = dbClient || pool;
-  const [admRes, patRes, provRes, bedRes] = await Promise.all([
-    query.query('SELECT * FROM admissions WHERE admission_id=$1', [admissionId]),
-    query.query('SELECT p.* FROM patients p JOIN admissions a ON a.patient_id=p.patient_id WHERE a.admission_id=$1', [admissionId]),
-    query.query('SELECT pr.* FROM providers pr JOIN admissions a ON a.attending_provider_id=pr.provider_id WHERE a.admission_id=$1', [admissionId]),
-    query.query(`SELECT b.*, w.ward_name, w.ward_code, w.ward_type, w.department, w.ward_id
-                 FROM beds b JOIN wards w ON w.ward_id=b.ward_id
-                 JOIN admissions a ON a.bed_id=b.bed_id WHERE a.admission_id=$1`, [admissionId]),
-  ]);
+  // One at a time: a single client cannot run queries in parallel
+  const admRes  = await query.query('SELECT * FROM admissions WHERE admission_id=$1', [admissionId]);
+  const patRes  = await query.query('SELECT p.* FROM patients p JOIN admissions a ON a.patient_id=p.patient_id WHERE a.admission_id=$1', [admissionId]);
+  const provRes = await query.query('SELECT pr.* FROM providers pr JOIN admissions a ON a.attending_provider_id=pr.provider_id WHERE a.admission_id=$1', [admissionId]);
+  const bedRes  = await query.query(
+    `SELECT b.*, w.ward_name, w.ward_code, w.ward_type, w.department, w.ward_id
+     FROM beds b JOIN wards w ON w.ward_id=b.ward_id
+     JOIN admissions a ON a.bed_id=b.bed_id WHERE a.admission_id=$1`, [admissionId]);
   return {
     admission: admRes.rows[0], patient: patRes.rows[0],
     provider: provRes.rows[0], bed: bedRes.rows[0], ward: bedRes.rows[0],
@@ -240,7 +240,8 @@ const ADT_EVENT_MAP = {
 /**
  * Generate and store a FHIR R4 ADT message when a patient event occurs.
  *
- * @param {object} dbClient - pg client (within a transaction) or null for pool
+ * @param {object} dbClient - the pg client the caller already holds, or null for pool.
+ *   A caller holding a client must pass it: waiting for a second one can freeze the server.
  * @param {string} admissionId - UUID of the admission
  * @param {'ADMIT'|'TRANSFER'|'DISCHARGE'} eventType
  * @param {string|null} triggeredBy - provider_id of who triggered the event
@@ -297,7 +298,8 @@ export async function sendADTMessage(dbClient, admissionId, eventType, triggered
 /**
  * Generate and store a FHIR R4 ORU_R01 message when all lab results are complete.
  *
- * @param {object} dbClient - pg client (within a transaction) or null for pool
+ * @param {object} dbClient - the pg client the caller already holds, or null for pool.
+ *   A caller holding a client must pass it: waiting for a second one can freeze the server.
  * @param {string} labOrderId - UUID of the lab order
  * @param {string|null} triggeredBy - provider_id of the lab tech
  * @returns {object} - { log_id, message_id, fhir_bundle }
