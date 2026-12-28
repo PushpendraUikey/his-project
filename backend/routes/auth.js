@@ -29,7 +29,7 @@ const validatePassword = (password) => {
 
 // Middleware to verify JWT - export for reuse
 // The account is re-read on every request so deactivation and role changes apply immediately
-export const authenticateToken = async (req, res, next) => {
+const authenticate = ({ allowPendingPassword }) => async (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
@@ -44,16 +44,26 @@ export const authenticateToken = async (req, res, next) => {
 
   try {
     const { rows: [user] } = await pool.query(
-      'SELECT provider_id, provider_code, full_name, role, is_active FROM providers WHERE provider_id = $1',
+      'SELECT provider_id, provider_code, full_name, role, is_active, password_must_change FROM providers WHERE provider_id = $1',
       [payload.provider_id]
     );
     if (!user?.is_active) {
       return res.status(401).json({ error: 'User account is deactivated' });
     }
+    if (user.password_must_change && !allowPendingPassword) {
+      return res.status(403).json({
+        error: 'You must change your password before continuing',
+        code: 'PASSWORD_CHANGE_REQUIRED'
+      });
+    }
     req.user = user;
     next();
   } catch (err) { next(err); }
 };
+
+export const authenticateToken = authenticate({ allowPendingPassword: false });
+// Only for the routes a user needs while they still have a temporary password
+const authenticatePendingUser = authenticate({ allowPendingPassword: true });
 
 // Middleware factory to require specific roles
 export const requireRole = (allowedRoles) => {
@@ -191,7 +201,7 @@ router.post('/register', authenticateToken, requireRole(['admin']), async (req, 
 });
 
 // POST /change-password - Any authenticated user
-router.post('/change-password', authenticateToken, async (req, res) => {
+router.post('/change-password', authenticatePendingUser, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
 
   if (!currentPassword || !newPassword) {
@@ -254,7 +264,7 @@ router.post('/change-password', authenticateToken, async (req, res) => {
 });
 
 // GET /me - Current user details (requires JWT)
-router.get('/me', authenticateToken, async (req, res) => {
+router.get('/me', authenticatePendingUser, async (req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT provider_id, provider_code, full_name, role, specialty, license_number, is_active, password_must_change FROM providers WHERE provider_id = $1',
