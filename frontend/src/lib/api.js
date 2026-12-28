@@ -28,6 +28,13 @@ async function req(path, options = {}) {
       sessionStorage.removeItem('his_auth');
       window.location.href = '/login';
     }
+    // An admin reset this user's password while they were logged in
+    if (err.code === 'PASSWORD_CHANGE_REQUIRED') {
+      const stored = JSON.parse(sessionStorage.getItem('his_auth'));
+      stored.user.password_must_change = true;
+      sessionStorage.setItem('his_auth', JSON.stringify(stored));
+      window.location.href = '/change-password';
+    }
     throw new Error(err.error || 'Access denied');
   }
 

@@ -46,7 +46,7 @@ export default function Login() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Login failed');
-      login(data.token, data.user);
+      login(data.token, { ...data.user, password_must_change: data.password_must_change });
 
       // Route based on role
       const roleRoutes = {

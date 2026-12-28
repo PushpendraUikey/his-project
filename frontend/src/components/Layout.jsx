@@ -23,7 +23,7 @@ export default function Layout() {
   const [showUser, setShowUser] = useState(false);
 
   const modules = ALL_MODULES.filter(m =>
-    !user || canAccess(user.role, m.module)
+    !user || (!user.password_must_change && canAccess(user.role, m.module))
   );
 
   function handleLogout() {

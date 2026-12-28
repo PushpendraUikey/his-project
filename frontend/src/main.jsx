@@ -24,12 +24,16 @@ const ROUTE_MAP = {
   admin:        '/admin',
 };
 
-// Route guard: redirect to login if not authenticated
+// Route guard: redirect to login if not authenticated, or to the password page
+// while the user still has a temporary password
 function RequireAuth({ children }) {
-  const { auth } = useAuth();
+  const { auth, user } = useAuth();
   const location = useLocation();
   if (!auth) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+  if (user?.password_must_change && location.pathname !== '/change-password') {
+    return <Navigate to="/change-password" replace />;
   }
   return children;
 }
