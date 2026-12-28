@@ -65,6 +65,8 @@ INSERT INTO providers (provider_id, provider_code, full_name, specialty, license
   -- Lab Technicians
   ('c0000001-0000-0000-0000-000000000021','LAB-001','Ravi Shankar Kumar',     NULL, 'MH-LAB-21001', 'lab_technician', '$2a$12$79v3TCMNE19qClh.8SiNGOVlNU/jDGHO477wyNPMukcZbaMskaX7C', FALSE),
   ('c0000001-0000-0000-0000-000000000022','LAB-002','Meena Tiwari',           NULL, 'MH-LAB-21002', 'lab_technician', '$2a$12$79v3TCMNE19qClh.8SiNGOVlNU/jDGHO477wyNPMukcZbaMskaX7C', FALSE),
+  -- Result Verifier
+  ('c0000001-0000-0000-0000-000000000051','VER-001','Dr. Leela Menon',        'Pathology', 'MH-VER-51001', 'verifier', '$2a$12$79v3TCMNE19qClh.8SiNGOVlNU/jDGHO477wyNPMukcZbaMskaX7C', FALSE),
   -- Admin
   ('c0000001-0000-0000-0000-000000000031','ADM-001','Prakash Iyer',           NULL, 'MH-ADM-31001', 'admin', '$2a$12$79v3TCMNE19qClh.8SiNGOVlNU/jDGHO477wyNPMukcZbaMskaX7C', FALSE),
   -- Registration Desk

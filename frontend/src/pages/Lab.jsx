@@ -4,6 +4,8 @@ import { api, formatDateTime, age } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, PriorityBadge, StatCard } from '../components/ui';
 
+const hasResult = (test) => ['resulted', 'verified'].includes(test.status);
+
 export default function Lab() {
   const { user } = useAuth();
   const [orders, setOrders]         = useState([]);
@@ -110,7 +112,7 @@ export default function Lab() {
       await api.processOnMachine(showProcess.lab_order_id, { machine_id: procMachine });
       const machineName = machines.find(m => String(m.id) === String(procMachine))?.name || 'machine';
       setShowProcess(null); setSelected(null); load();
-      showFhir(`⚙️ Processing on ${machineName} — results in 3s...`);
+      showFhir(`⚙️ Processing on ${machineName} — results go to the verifier in 3s...`);
       setTimeout(load, 3600); // refresh after simulation completes
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
@@ -146,6 +148,7 @@ export default function Lab() {
     { key: 'collected',  label: 'Collected' },
     { key: 'processing', label: 'Processing' },
     { key: 'resulted',   label: 'Resulted' },
+    { key: 'verified',   label: 'Verified' },
   ];
 
   return (
@@ -178,7 +181,7 @@ export default function Lab() {
         </div>
 
         {/* Status filter tabs */}
-        <div className="grid grid-cols-4 gap-px bg-slate-800 border-b border-slate-800">
+        <div className="grid grid-cols-5 gap-px bg-slate-800 border-b border-slate-800">
           {statusTabs.map(({ key, label }) => (
             <button key={key} onClick={() => { setFilter(key); setSelected(null); }}
               className={`py-2 text-xs font-medium transition-colors ${
@@ -276,7 +279,7 @@ export default function Lab() {
                     <span className="font-mono text-sm text-amber-400">{selected.order_number}</span>
                     <PriorityBadge priority={selected.priority} />
                     <span className={`badge capitalize ${
-                      selected.order_status === 'resulted'   ? 'badge-green' :
+                      ['resulted', 'verified'].includes(selected.order_status) ? 'badge-green' :
                       selected.order_status === 'processing' ? 'badge-cyan'  :
                       selected.order_status === 'collected'  ? 'badge-blue'  : 'badge-yellow'
                     }`}>{selected.order_status}</span>
@@ -335,11 +338,11 @@ export default function Lab() {
               {selected.tests?.map((t, i) => (
                 <div key={t.order_test_id || i}
                   className={`card-sm flex items-center justify-between ${
-                    t.status === 'resulted' ? 'border-emerald-500/20' : ''
+                    hasResult(t) ? 'border-emerald-500/20' : ''
                   }`}>
                   <div className="flex items-center gap-3">
                     <div className={`w-2 h-2 rounded-full shrink-0 ${
-                      t.status === 'resulted' ? 'bg-emerald-400' : 'bg-slate-600'
+                      hasResult(t) ? 'bg-emerald-400' : 'bg-slate-600'
                     }`} />
                     <div>
                       <p className="text-sm font-medium text-slate-200">{t.test_name}</p>
@@ -347,10 +350,10 @@ export default function Lab() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`badge text-xs capitalize ${t.status === 'resulted' ? 'badge-green' : 'badge-gray'}`}>
+                    <span className={`badge text-xs capitalize ${hasResult(t) ? 'badge-green' : 'badge-gray'}`}>
                       {t.status}
                     </span>
-                    {t.status !== 'resulted' && selected.order_status !== 'pending' && (
+                    {!hasResult(t) && selected.order_status !== 'pending' && (
                       <button className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1"
                         onClick={() => setShowResult({ order: selected, test: t })}>
                         <Plus className="w-3 h-3" /> Enter Result
