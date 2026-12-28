@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS patients (
   updated_at    TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Last part of mrn (MRN-YYYYMMDD-00001)
+CREATE SEQUENCE IF NOT EXISTS patient_mrn_seq;
+
 CREATE INDEX idx_patients_mrn ON patients(mrn);
 CREATE INDEX idx_patients_name ON patients(last_name, first_name);
 CREATE INDEX idx_patients_phone ON patients(phone);

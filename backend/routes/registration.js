@@ -81,13 +81,13 @@ const validateBloodGroup = (bg) => {
 };
 
 // Helper to generate MRN
-const generateMRN = () => {
+const generateMRN = async (client) => {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
-  const random = Math.floor(Math.random() * 10000).toString().padStart(4, '0');
-  return `MRN-${year}${month}${day}-${random}`;
+  const { rows: [{ next }] } = await client.query(`SELECT nextval('patient_mrn_seq') AS next`);
+  return `MRN-${year}${month}${day}-${String(next).padStart(5, '0')}`;
 };
 
 // Helper to validate patient data
@@ -268,7 +268,7 @@ router.post('/patients', registrationOnly, async (req, res) => {
     await client.query('BEGIN');
 
     // Generate MRN
-    const mrn = generateMRN();
+    const mrn = await generateMRN(client);
 
     // Clean phone number
     const cleanedPhone = cleanPhone(phone);
