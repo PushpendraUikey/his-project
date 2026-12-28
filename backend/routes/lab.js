@@ -118,7 +118,7 @@ router.post('/orders/:id/process', async (req, res, next) => {
 
         // FHIR ORU_R01: all tests resulted via machine — generate lab result message
         try {
-          await sendLabResultMessage(null, lab_order_id, null);
+          await sendLabResultMessage(client, lab_order_id, null);
         } catch (fhirErr) {
           console.error('[FHIR] Machine simulation ORU_R01 failed:', fhirErr.message);
         }
@@ -179,7 +179,7 @@ router.post('/results', async (req, res, next) => {
 
       // FHIR: All tests complete — generate ORU_R01 (Lab Result) message
       try {
-        await sendLabResultMessage(null, lab_order_id, validated_by);
+        await sendLabResultMessage(client, lab_order_id, validated_by);
       } catch (fhirErr) {
         console.error('[FHIR] Failed to generate ORU_R01:', fhirErr.message);
       }

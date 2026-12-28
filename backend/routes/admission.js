@@ -161,7 +161,7 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
 
     // FHIR: Generate and log ADT_A01 (Admit) message
     try {
-      await sendADTMessage(null, admission.admission_id, 'ADMIT', performed_by);
+      await sendADTMessage(client, admission.admission_id, 'ADMIT', performed_by);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A01:', fhirErr.message);
       // Non-blocking — admission succeeded, FHIR logging is best-effort
@@ -231,7 +231,7 @@ router.post('/discharge', admissionDeskOnly, async (req, res, next) => {
 
     // FHIR: Generate and log ADT_A03 (Discharge) message
     try {
-      await sendADTMessage(null, admission_id, 'DISCHARGE', performed_by);
+      await sendADTMessage(client, admission_id, 'DISCHARGE', performed_by);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A03:', fhirErr.message);
     }
@@ -310,7 +310,7 @@ router.post('/transfer', async (req, res, next) => {
 
     // FHIR: Generate and log ADT_A02 (Transfer) message
     try {
-      await sendADTMessage(null, admission_id, 'TRANSFER', ordered_by);
+      await sendADTMessage(client, admission_id, 'TRANSFER', ordered_by);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A02:', fhirErr.message);
     }
@@ -382,7 +382,7 @@ router.post('/external-transfer', async (req, res, next) => {
 
     // FHIR: Generate and log ADT_A02 (Transfer) message with external destination
     try {
-      await sendADTMessage(null, admission_id, 'TRANSFER', ordered_by, to_facility_name);
+      await sendADTMessage(client, admission_id, 'TRANSFER', ordered_by, to_facility_name);
     } catch (fhirErr) {
       console.error('[FHIR] Failed to generate ADT_A02 (external):', fhirErr.message);
     }
