@@ -2,18 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
 import { fileURLToPath } from 'url';
-import pg from 'pg';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import pool from '../db.js'; // same database settings as the backend (.env)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const loincCSVPath = path.join(__dirname, '../../loinc.csv');
-
-// Create a standalone pool for the script
-const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/medicore'
-});
 
 async function run() {
   if (!fs.existsSync(loincCSVPath)) {
@@ -83,15 +75,15 @@ async function run() {
 
       count++;
       if (count % 1000 === 0) {
-        process.stdout.write(`\\rInserted ${count} rows...`);
+        process.stdout.write(`\rInserted ${count} rows...`);
       }
     }
     
-    console.log(`\\n✅ Completed! Successfully inserted ${count} LOINC codes.`);
+    console.log(`\n✅ Completed! Successfully inserted ${count} LOINC codes.`);
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');
-    console.error(`\\n❌ Error parsing LOINC dataset: ${e.message}`);
+    console.error(`\n❌ Error parsing LOINC dataset: ${e.message}`);
   } finally {
     client.release();
     pool.end();
