@@ -356,6 +356,7 @@ INSERT INTO adt_audit_log (admission_id, performed_by, event_type, event_descrip
   ('e0000001-0000-0000-0000-000000000008','c0000001-0000-0000-0000-000000000001','ADMIT','Emergency stroke admission — neurology alerted');
 
 -- Continue numbering after the records above
+SELECT setval('patient_mrn_seq', (SELECT COUNT(*) FROM patients));
 SELECT setval('admission_number_seq', (SELECT COUNT(*) FROM admissions));
 SELECT setval('lab_order_number_seq', (SELECT COUNT(*) FROM lab_orders));
 
