@@ -762,13 +762,28 @@ router.post('/receive', requireRole(['admin']), async (req, res, next) => {
     if (!bundle || bundle.resourceType !== 'Bundle') {
       return res.status(400).json({ error: 'Expected FHIR Bundle' });
     }
-    await pool.query(
+    const message_id = bundle.id || crypto.randomUUID();
+    const content = JSON.stringify(bundle);
+    const { rowCount: stored } = await pool.query(
       `INSERT INTO hie_message_log
          (message_id, message_type, event_type, fhir_bundle, direction, status, source_system)
-       VALUES ($1,'INBOUND','RECEIVED',$2,'inbound','received',$3)`,
-      [bundle.id || crypto.randomUUID(), JSON.stringify(bundle), req.headers['x-source-system'] || 'External HIE']
+       VALUES ($1,'INBOUND','RECEIVED',$2,'inbound','received',$3)
+       ON CONFLICT (message_id) DO NOTHING`,
+      [message_id, content, req.headers['x-source-system'] || 'External HIE']
     );
-    res.json({ status: 'acknowledged', bundle_id: bundle.id });
+
+    // Senders retry when a reply is lost: acknowledge the same message again,
+    // but refuse a different message that reuses an existing ID
+    if (!stored) {
+      const { rowCount: isRetry } = await pool.query(
+        `SELECT 1 FROM hie_message_log
+         WHERE message_id=$1 AND direction='inbound' AND fhir_bundle=$2::jsonb`,
+        [message_id, content]
+      );
+      if (!isRetry) return res.status(409).json({ error: 'A different message with this ID already exists' });
+    }
+
+    res.json({ status: 'acknowledged', bundle_id: message_id });
   } catch (err) { next(err); }
 });
 
