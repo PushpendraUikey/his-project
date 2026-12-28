@@ -305,7 +305,7 @@ function buildFHIRServiceRequest(labOrder, patient, orderedBy) {
       system: 'urn:oid:2.16.840.1.113883.19.5.99999.5',
       value: labOrder.order_number,
     }],
-    status: labOrder.order_status === 'resulted' ? 'completed' : 'active',
+    status: ['resulted', 'verified'].includes(labOrder.order_status) ? 'completed' : 'active',
     intent: 'order',
     category: [{
       coding: [{
@@ -376,8 +376,8 @@ function buildFHIRObservation(orderTest, result, labDef) {
       }],
       text: labDef.test_name,
     },
-    effectiveDateTime: result.reported_at || new Date().toISOString(),
-    issued: result.reported_at || new Date().toISOString(),
+    effectiveDateTime: result.resulted_at,
+    issued: result.validated_at || result.resulted_at,
   };
 
   if (result.numeric_value !== null && result.numeric_value !== undefined) {
@@ -389,6 +389,11 @@ function buildFHIRObservation(orderTest, result, labDef) {
     };
   } else if (result.text_value) {
     obs.valueString = result.text_value;
+  }
+
+  // A comment next to a number, e.g. "Simulated Result", must travel with it
+  if (obs.valueQuantity && result.text_value) {
+    obs.note = [{ text: result.text_value }];
   }
 
   if (result.reference_range_low || result.reference_range_high) {
@@ -425,6 +430,7 @@ function buildFHIRDiagnosticReport(labOrder, orderTests, results, labDefs, obser
     collected:  'preliminary',
     processing: 'partial',
     resulted:   'final',
+    verified:   'final',
     cancelled:  'cancelled',
   };
 
@@ -439,7 +445,9 @@ function buildFHIRDiagnosticReport(labOrder, orderTests, results, labDefs, obser
     basedOn: [{
       reference: `ServiceRequest/${labOrder.lab_order_id}`,
     }],
-    status: statusMap[labOrder.order_status] || 'registered',
+    status: results.some(r => r.result_status === 'preliminary')
+      ? 'preliminary'
+      : statusMap[labOrder.order_status] || 'registered',
     category: [{
       coding: [{
         system: 'http://terminology.hl7.org/CodeSystem/v2-0074',
@@ -637,8 +645,11 @@ router.post('/lab-result', requireRole(['lab_technician']), async (req, res, nex
       `SELECT lr.*, lot.order_test_id as linked_ot
        FROM lab_results lr
        JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-       WHERE lot.lab_order_id=$1`, [lab_order_id]
+       WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [lab_order_id]
     );
+    if (results.some(r => r.result_status === 'preliminary')) {
+      return res.status(409).json({ error: 'These results are waiting for verification' });
+    }
 
     const { rows: [patient] } = await pool.query(
       'SELECT * FROM patients WHERE patient_id=$1', [labOrder.patient_id]
@@ -722,7 +733,7 @@ router.get('/fhir/DiagnosticReport/:id', requireRole(['admin']), async (req, res
     const { rows: results } = await pool.query(
       `SELECT lr.* FROM lab_results lr
        JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-       WHERE lot.lab_order_id=$1`, [req.params.id]
+       WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [req.params.id]
     );
     const resultMap = {};
     results.forEach(r => { resultMap[r.order_test_id] = r; });

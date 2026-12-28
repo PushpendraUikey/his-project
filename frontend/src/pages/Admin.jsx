@@ -215,6 +215,7 @@ function CreateUserModal({ isOpen, onClose, onSuccess }) {
               <option value="doctor">Doctor</option>
               <option value="nurse">Nurse</option>
               <option value="lab_technician">Lab Technician</option>
+              <option value="verifier">Result Verifier</option>
               <option value="admin">Admin</option>
               <option value="registration_desk">Registration Desk</option>
               <option value="admission_desk">Admission Desk</option>
@@ -562,6 +563,7 @@ function UserManagementTab() {
           <option value="doctor">Doctor</option>
           <option value="nurse">Nurse</option>
           <option value="lab_technician">Lab Technician</option>
+          <option value="verifier">Result Verifier</option>
           <option value="admin">Admin</option>
           <option value="registration_desk">Registration Desk</option>
           <option value="admission_desk">Admission Desk</option>

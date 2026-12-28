@@ -529,7 +529,7 @@ export default function Doctor() {
                           <span className="font-mono text-xs text-cyan-400">{l.order_number}</span>
                           <PriorityBadge priority={l.priority} />
                         </div>
-                        <span className={`badge ${l.order_status === 'resulted' ? 'badge-green' : 'badge-yellow'} capitalize`}>{l.order_status}</span>
+                        <span className={`badge ${['resulted', 'verified'].includes(l.order_status) ? 'badge-green' : 'badge-yellow'} capitalize`}>{l.order_status}</span>
                       </div>
                       <div className="space-y-2">
                         {(l.tests || []).filter(t => t && t.test_name).map((t, j) => (
@@ -545,11 +545,10 @@ export default function Doctor() {
                                 <span className={`font-mono font-medium ${flagColor[t.flag] || 'text-slate-200'}`}>
                                   {t.result} {t.unit}
                                 </span>
-                              ) : t.text_value ? (
-                                <span className="text-slate-300 text-xs">{t.text_value}</span>
                               ) : null}
+                              {t.text_value && <span className="text-slate-300 text-xs">{t.text_value}</span>}
                               {t.flag && <span className={`text-xs font-bold ${flagColor[t.flag] || ''}`}>{t.flag}</span>}
-                              <span className={`badge ${t.status === 'resulted' ? 'badge-green' : 'badge-gray'} text-xs`}>{t.status}</span>
+                              <span className={`badge ${['resulted', 'verified'].includes(t.status) ? 'badge-green' : 'badge-gray'} text-xs`}>{t.status}</span>
                             </div>
                           </div>
                         ))}

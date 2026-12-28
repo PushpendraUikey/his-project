@@ -7,6 +7,7 @@ const ROLE_COLORS = {
   doctor:            'text-emerald-400 bg-emerald-500/10',
   nurse:             'text-pink-400 bg-pink-500/10',
   lab_technician:    'text-amber-400 bg-amber-500/10',
+  verifier:          'text-rose-400 bg-rose-500/10',
   admin:             'text-violet-400 bg-violet-500/10',
   registration_desk: 'text-cyan-400 bg-cyan-500/10',
   admission_desk:    'text-blue-400 bg-blue-500/10',
@@ -17,6 +18,7 @@ const DEMO_ACCOUNTS = [
   { code: 'DOC-002', role: 'Doctor',            label: 'Dr. Priya Krishnaswamy',  color: 'text-emerald-400' },
   { code: 'NRS-001', role: 'Nurse',             label: 'Nurse Kavitha Ramesh',    color: 'text-pink-400'    },
   { code: 'LAB-001', role: 'Lab Technician',    label: 'Ravi Shankar Kumar',      color: 'text-amber-400'   },
+  { code: 'VER-001', role: 'Result Verifier',   label: 'Dr. Leela Menon',         color: 'text-rose-400'    },
   { code: 'ADM-001', role: 'Admin',             label: 'Prakash Iyer',            color: 'text-violet-400'  },
   { code: 'REG-001', role: 'Registration Desk', label: 'Sunita Devi',             color: 'text-cyan-400'    },
   { code: 'ADT-001', role: 'Admission Desk',    label: 'Rajesh Sharma',           color: 'text-blue-400'    },
@@ -53,6 +55,7 @@ export default function Login() {
         doctor:            '/doctor',
         nurse:             '/nurse',
         lab_technician:    '/lab',
+        verifier:          '/verifier',
         admin:             '/admin',
         registration_desk: '/registration',
         admission_desk:    '/admission',
@@ -76,6 +79,7 @@ export default function Login() {
     if (code.startsWith('DOC')) return 'doctor';
     if (code.startsWith('NRS')) return 'nurse';
     if (code.startsWith('LAB')) return 'lab_technician';
+    if (code.startsWith('VER')) return 'verifier';
     if (code.startsWith('ADM') && code !== 'ADT-001') return 'admin';
     if (code.startsWith('REG')) return 'registration_desk';
     if (code.startsWith('ADT')) return 'admission_desk';

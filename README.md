@@ -27,6 +27,7 @@ The included patients and staff are sample data.
 - Record specimen collection
 - Enter results with reference ranges
 - Flag abnormal or critical results
+- Hold machine results until a verifier approves them
 
 ### Messages and Administration
 
@@ -82,9 +83,10 @@ his-project/
 2. The admission desk admits the patient to a bed
 3. A nurse records vital signs
 4. A doctor orders lab tests
-5. A lab technician enters the results
-6. The doctor approves a discharge or transfer
-7. The admission desk completes it
+5. A lab technician enters the results or runs a machine
+6. A verifier approves or rejects machine results
+7. The doctor approves a discharge or transfer
+8. The admission desk completes it
 
 ## Roles
 
@@ -93,6 +95,7 @@ Each role sees only its own screens.
 - `doctor`: Doctor's View
 - `nurse`: Nurse's Station
 - `lab_technician`: Laboratory
+- `verifier`: Result Verifier
 - `registration_desk`: Registration
 - `admission_desk`: Admission
 - `admin`: Admin Panel, HIE messages
@@ -173,6 +176,7 @@ Every demo account uses the password `password123`.
 - `DOC-001`: doctor
 - `NRS-001`: nurse
 - `LAB-001`: lab technician
+- `VER-001`: result verifier
 - `REG-001`: registration desk
 - `ADT-001`: admission desk
 - `ADM-001`: admin
@@ -208,6 +212,7 @@ Files in `backend/migrations/`:
 5. `hie_inbound_messages.sql`
 6. `admission_and_lab_order_numbers.sql`
 7. `patient_mrn_sequence.sql`
+8. `lab_machine_results_unverified.sql`
 
 Each file is safe to run again. For example:
 
@@ -220,7 +225,7 @@ psql -h localhost -U postgres -d his_db -v ON_ERROR_STOP=1 -f backend/migrations
 - `ADT_A01`: patient admitted
 - `ADT_A02`: patient transferred
 - `ADT_A03`: patient discharged
-- `ORU_R01`: all results ready for a lab order
+- `ORU_R01`: all results released for a lab order
 - `INBOUND`: message received from another system
 
 ## API Routes
@@ -248,7 +253,8 @@ Messages, admin only:
 
 ## Limitations
 
-- Lab machine results are random simulated values
+- Lab machine results are random values labelled `Simulated Result`
+- Results typed by a technician are released without a second check
 - Received messages do not update patient records
 - Outgoing messages are stored, not sent to another hospital
 - An outside system must log in as an admin to send messages

@@ -118,6 +118,11 @@ export const api = {
   addLabMachine:   (data) => req('/lab/machines', { method: 'POST', body: data }),
   deleteLabMachine:(id) => req(`/lab/machines/${id}`, { method: 'DELETE' }),
 
+  // ── Verifier ─────────────────────────────────────────────
+  getVerifierOrders:   () => req('/verifier/orders'),
+  approveVerifierOrder:(id, data) => req(`/verifier/orders/${id}/approve`, { method: 'POST', body: data }),
+  rejectVerifierOrder: (id, data) => req(`/verifier/orders/${id}/reject`, { method: 'POST', body: data }),
+
   // ── Admin ────────────────────────────────────────────────
   getProviders:       (params = {}) => {
     const q = cleanParams(params);
@@ -167,6 +172,7 @@ export const ROLE_LABELS = {
   doctor:            'Doctor',
   nurse:             'Nurse',
   lab_technician:    'Lab Technician',
+  verifier:          'Result Verifier',
   admin:             'Administrator',
   registration_desk: 'Registration Desk',
   admission_desk:    'Admission Desk',
@@ -177,6 +183,7 @@ export const ROLE_COLORS = {
   doctor:            'text-emerald-400 bg-emerald-500/10',
   nurse:             'text-pink-400 bg-pink-500/10',
   lab_technician:    'text-amber-400 bg-amber-500/10',
+  verifier:          'text-rose-400 bg-rose-500/10',
   admin:             'text-violet-400 bg-violet-500/10',
   registration_desk: 'text-cyan-400 bg-cyan-500/10',
   admission_desk:    'text-blue-400 bg-blue-500/10',

@@ -152,7 +152,7 @@ router.post('/register', authenticateToken, requireRole(['admin']), async (req, 
   }
 
   // Validate role is one of the allowed values
-  const allowedRoles = ['doctor', 'nurse', 'lab_technician', 'admin', 'registration_desk', 'admission_desk'];
+  const allowedRoles = ['doctor', 'nurse', 'lab_technician', 'verifier', 'admin', 'registration_desk', 'admission_desk'];
   if (!allowedRoles.includes(role)) {
     return res.status(400).json({
       error: `Invalid role. Must be one of: ${allowedRoles.join(', ')}`

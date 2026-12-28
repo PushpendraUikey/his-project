@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ShieldCheck, CheckCircle2, XCircle, AlertCircle, FileSpreadsheet } from 'lucide-react';
-import { api, formatDateTime, age } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
+import { ShieldCheck, CheckCircle2, XCircle, FileSpreadsheet } from 'lucide-react';
+import { api, formatDateTime } from '../lib/api';
 import { PageHeader, Spinner, ErrorBanner, EmptyState, PriorityBadge } from '../components/ui';
 
+// The unverified results on screen: the server refuses if they have changed since
+const reviewedResults = (order) =>
+  order.tests.filter(t => t.result_status === 'preliminary').map(t => t.result_id);
+
 export default function Verifier() {
-  const { user } = useAuth();
   const [orders, setOrders] = useState([]);
-  const [verifiers, setVerifiers] = useState([]);
-  const [verifierId, setVerifierId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -17,36 +17,31 @@ export default function Verifier() {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const [ord, ver] = await Promise.all([api.getVerifierOrders(), api.getVerifiers()]);
-      setOrders(ord); setVerifiers(ver);
-      if (ver.length && !verifierId) setVerifierId(ver[0].provider_id);
+      setOrders(await api.getVerifierOrders());
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [verifierId]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  async function handleApprove(order) {
-    if (!confirm('Are you sure you want to completely verify and release these results?')) return;
-    setSaving(true); setError('');
+  async function handleReview(order, send, question) {
+    if (!confirm(question)) return;
+    setSaving(true);
+    let failure = '';
     try {
-      await api.approveVerifierOrder(order.lab_order_id, { verifier_id: verifierId });
-      setSelected(null);
-      load();
-    } catch (e) { setError(e.message); }
-    finally { setSaving(false); }
+      await send(order.lab_order_id, { result_ids: reviewedResults(order) });
+    } catch (e) { failure = e.message; }
+    // Reload either way: after a refusal the results on screen may be out of date
+    setSelected(null);
+    await load();
+    if (failure) setError(failure);
+    setSaving(false);
   }
 
-  async function handleReject(order) {
-    if (!confirm('Are you sure you want to reject? This will delete simulated results and require re-processing.')) return;
-    setSaving(true); setError('');
-    try {
-      await api.rejectVerifierOrder(order.lab_order_id, { verifier_id: verifierId });
-      setSelected(null);
-      load();
-    } catch (e) { setError(e.message); }
-    finally { setSaving(false); }
-  }
+  const handleApprove = (order) =>
+    handleReview(order, api.approveVerifierOrder, 'Release these results to the doctor?');
+  const handleReject = (order) =>
+    handleReview(order, api.rejectVerifierOrder, 'Reject these results? The lab will have to process the order again.');
 
   const flagColor = { H:'text-red-400', HH:'text-red-500', L:'text-blue-400', LL:'text-blue-500', A:'text-amber-400', POS:'text-red-400', NEG:'text-emerald-400', N:'text-emerald-400' };
 
@@ -55,12 +50,7 @@ export default function Verifier() {
       <div className="w-96 border-r border-slate-800 flex flex-col bg-slate-950 overflow-hidden">
         <div className="px-4 py-4 border-b border-slate-800">
           <h2 className="font-semibold text-slate-200 mb-1">Result Verifier</h2>
-          <div className="mt-3">
-            <label className="label">Verifier</label>
-            <select className="select text-xs" value={verifierId} onChange={e => setVerifierId(e.target.value)}>
-              {verifiers.map(t => <option key={t.provider_id} value={t.provider_id}>{t.full_name}</option>)}
-            </select>
-          </div>
+          <p className="text-xs text-slate-600">Waiting results first, then the last 7 days</p>
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -78,7 +68,7 @@ export default function Verifier() {
                 </div>
                 <div className="flex items-center gap-2 mt-1">
                   <p className="font-mono text-xs text-rose-400">{o.order_number}</p>
-                  <span className={`badge ${o.order_status === 'verified' ? 'badge-green' : 'badge-yellow'} text-xs capitalize`}>{o.order_status}</span>
+                  <span className={`badge ${o.order_status === 'verified' ? 'badge-green' : 'badge-yellow'} text-xs`}>{o.order_status === 'verified' ? 'Verified' : 'Waiting'}</span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">{o.ward_name} · Bed {o.bed_number}</p>
               </button>
@@ -90,7 +80,8 @@ export default function Verifier() {
       <div className="flex-1 overflow-y-auto p-6">
         {!selected ? (
           <>
-            <PageHeader title="Lab Result Verification" subtitle="Review and approve clinical lab results" />
+            <PageHeader title="Lab Result Verification" subtitle="Check machine results before the doctor sees them" />
+            <ErrorBanner message={error} />
             <div className="flex flex-col items-center justify-center py-16 text-slate-600">
               <FileSpreadsheet className="w-12 h-12 mb-4 opacity-30" />
               <p className="text-sm">Select an order from the queue to verify results</p>
@@ -105,6 +96,9 @@ export default function Verifier() {
                   <h2 className="text-lg font-semibold text-slate-100">{selected.patient_name}</h2>
                   <p className="text-sm text-slate-500">{selected.mrn} · {selected.ward_name} · Bed {selected.bed_number}</p>
                   <p className="font-mono text-xs text-amber-400 mt-2">Order: {selected.order_number}</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {selected.machine_name || 'Unknown machine'} · Results received {formatDateTime(selected.results_received_at)}
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   {selected.order_status !== 'verified' && (
@@ -131,7 +125,7 @@ export default function Verifier() {
                 <thead className="bg-slate-800/50 text-slate-400 text-xs uppercase tracking-wider">
                   <tr>
                     <th className="px-4 py-3 font-medium">Test Name</th>
-                    <th className="px-4 py-3 font-medium">Simulated Result</th>
+                    <th className="px-4 py-3 font-medium">Result</th>
                     <th className="px-4 py-3 font-medium">Flag</th>
                     <th className="px-4 py-3 font-medium">Ref Range</th>
                   </tr>
@@ -144,13 +138,11 @@ export default function Verifier() {
                          <p className="text-slate-500 text-xs font-mono">{t.test_code}</p>
                        </td>
                        <td className="px-4 py-3">
-                         {t.result_numeric ? (
+                         {t.result_numeric !== null && (
                            <span className="font-mono text-slate-300">{t.result_numeric} {t.unit}</span>
-                         ) : t.result_text ? (
-                           <span className="text-slate-300">{t.result_text}</span>
-                         ) : (
-                           <span className="text-slate-600">—</span>
                          )}
+                         {t.result_text && <p className="text-xs text-amber-400">{t.result_text}</p>}
+                         {t.result_numeric === null && !t.result_text && <span className="text-slate-600">—</span>}
                        </td>
                        <td className="px-4 py-3">
                          {t.flag && (

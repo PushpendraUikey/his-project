@@ -134,14 +134,19 @@ function buildObservation(orderTest, result, labDef) {
     status: result.result_status || 'final',
     category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'laboratory', display: 'Laboratory' }] }],
     code: { coding: [{ system: 'http://loinc.org', code: labDef.loinc_code || 'unknown', display: labDef.test_name }], text: labDef.test_name },
-    effectiveDateTime: result.reported_at || new Date().toISOString(),
-    issued: result.reported_at || new Date().toISOString(),
+    effectiveDateTime: result.resulted_at,
+    issued: result.validated_at || result.resulted_at,
   };
 
   if (result.numeric_value !== null && result.numeric_value !== undefined) {
     obs.valueQuantity = { value: parseFloat(result.numeric_value), unit: result.unit || '', system: 'http://unitsofmeasure.org', code: result.unit || '' };
   } else if (result.text_value) {
     obs.valueString = result.text_value;
+  }
+
+  // A comment next to a number, e.g. "Simulated Result", must travel with it
+  if (obs.valueQuantity && result.text_value) {
+    obs.note = [{ text: result.text_value }];
   }
 
   if (result.reference_range_low || result.reference_range_high) {
@@ -167,7 +172,7 @@ function buildServiceRequest(labOrder, orderedBy) {
     resourceType: 'ServiceRequest', id: labOrder.lab_order_id,
     meta: { profile: ['http://hl7.org/fhir/StructureDefinition/ServiceRequest'] },
     identifier: [{ system: 'urn:oid:2.16.840.1.113883.19.5.99999.5', value: labOrder.order_number }],
-    status: labOrder.order_status === 'resulted' ? 'completed' : 'active',
+    status: ['resulted', 'verified'].includes(labOrder.order_status) ? 'completed' : 'active',
     intent: 'order',
     category: [{ coding: [{ system: 'http://snomed.info/sct', code: '108252007', display: 'Laboratory procedure' }] }],
     priority: labOrder.priority === 'stat' ? 'stat' : labOrder.priority === 'critical' ? 'urgent' : 'routine',
@@ -179,7 +184,7 @@ function buildServiceRequest(labOrder, orderedBy) {
 }
 
 function buildDiagnosticReport(labOrder, observations) {
-  const statusMap = { pending: 'registered', collected: 'preliminary', processing: 'partial', resulted: 'final', cancelled: 'cancelled' };
+  const statusMap = { pending: 'registered', collected: 'preliminary', processing: 'partial', resulted: 'final', verified: 'final', cancelled: 'cancelled' };
   return {
     resourceType: 'DiagnosticReport', id: labOrder.lab_order_id,
     meta: { profile: ['http://hl7.org/fhir/StructureDefinition/DiagnosticReport'] },
@@ -296,12 +301,12 @@ export async function sendADTMessage(dbClient, admissionId, eventType, triggered
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Generate and store a FHIR R4 ORU_R01 message when all lab results are complete.
+ * Generate and store a FHIR R4 ORU_R01 message when all lab results are complete and released.
  *
  * @param {object} dbClient - the pg client the caller already holds, or null for pool.
  *   A caller holding a client must pass it: waiting for a second one can freeze the server.
  * @param {string} labOrderId - UUID of the lab order
- * @param {string|null} triggeredBy - provider_id of the lab tech
+ * @param {string|null} triggeredBy - provider_id of the lab tech or verifier
  * @returns {object} - { log_id, message_id, fhir_bundle }
  */
 export async function sendLabResultMessage(dbClient, labOrderId, triggeredBy = null) {
@@ -319,7 +324,7 @@ export async function sendLabResultMessage(dbClient, labOrderId, triggeredBy = n
   const { rows: results } = await query.query(
     `SELECT lr.*, lot.order_test_id as linked_ot FROM lab_results lr
      JOIN lab_order_tests lot ON lot.order_test_id=lr.order_test_id
-     WHERE lot.lab_order_id=$1`, [labOrderId]);
+     WHERE lot.lab_order_id=$1 AND lr.result_status <> 'cancelled'`, [labOrderId]);
 
   const { rows: [patient] } = await query.query('SELECT * FROM patients WHERE patient_id=$1', [labOrder.patient_id]);
   const { rows: [orderedBy] } = await query.query('SELECT * FROM providers WHERE provider_id=$1', [labOrder.ordering_provider_id]);
