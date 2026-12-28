@@ -174,6 +174,9 @@ CREATE TABLE IF NOT EXISTS admissions (
   created_at             TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Last part of admission_number (ADM-YYYYMMDD-00001)
+CREATE SEQUENCE IF NOT EXISTS admission_number_seq;
+
 CREATE INDEX idx_admissions_patient ON admissions(patient_id);
 CREATE INDEX idx_admissions_bed ON admissions(bed_id);
 CREATE INDEX idx_admissions_status ON admissions(status);
@@ -301,6 +304,9 @@ CREATE TABLE IF NOT EXISTS lab_orders (
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Last part of order_number (LAB-YYYYMMDD-00001)
+CREATE SEQUENCE IF NOT EXISTS lab_order_number_seq;
 
 CREATE INDEX idx_lab_order_admission ON lab_orders(admission_id);
 CREATE INDEX idx_lab_order_patient ON lab_orders(patient_id);

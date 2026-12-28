@@ -134,8 +134,8 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
 
     // Auto admission number
     const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const { rows: [{ count }] } = await client.query('SELECT COUNT(*) FROM admissions');
-    const seq = String(parseInt(count) + 1).padStart(5, '0');
+    const { rows: [{ next }] } = await client.query(`SELECT nextval('admission_number_seq') AS next`);
+    const seq = String(next).padStart(5, '0');
     const admission_number = `ADM-${datePart}-${seq}`;
 
     const { rows: [admission] } = await client.query(
