@@ -7,7 +7,7 @@ import { PageHeader, ErrorBanner } from '../components/ui';
 
 export default function ChangePassword() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, token, login } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -89,6 +89,7 @@ export default function ChangePassword() {
         newPassword,
       });
 
+      login(token, { ...user, password_must_change: false });
       setSuccess(true);
       setCurrentPassword('');
       setNewPassword('');
@@ -134,7 +135,9 @@ export default function ChangePassword() {
             </div>
 
             <p className="text-slate-400 text-sm mb-6">
-              Keep your account secure by regularly updating your password.
+              {user?.password_must_change
+                ? 'You are using a temporary password. Enter it as the current password, then choose your own to continue.'
+                : 'Keep your account secure by regularly updating your password.'}
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-5">

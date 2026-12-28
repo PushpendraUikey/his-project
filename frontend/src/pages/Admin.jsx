@@ -306,10 +306,8 @@ function CreateUserModal({ isOpen, onClose, onSuccess }) {
 }
 
 // RESET PASSWORD MODAL
-function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
-  const [tempPassword] = useState(
-    Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 4).toUpperCase()
-  )
+function ResetPasswordModal({ onClose, provider }) {
+  const [tempPassword, setTempPassword] = useState('') // set by the server once the reset is done
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -318,9 +316,8 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
     setLoading(true)
     setError('')
     try {
-      await api.resetPassword(provider.provider_id, { password: tempPassword })
-      onSuccess()
-      setTimeout(() => onClose(), 2000)
+      const result = await api.resetPassword(provider.provider_id, {})
+      setTempPassword(result.temporary_password)
     } catch (err) {
       setError(err.message || 'Failed to reset password')
     } finally {
@@ -336,7 +333,7 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
 
   return (
     <Modal
-      open={isOpen}
+      open
       onClose={onClose}
       title="Reset Password"
       width="max-w-md"
@@ -344,6 +341,12 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
       <div className="space-y-4">
         {error && <ErrorBanner message={error} />}
 
+        {!tempPassword ? (
+          <p className="text-sm text-slate-300">
+            Reset the password for <strong>{provider.full_name}</strong>? Their current password
+            will stop working, and you will get a temporary one to give them.
+          </p>
+        ) : (<>
         <div className="bg-slate-700/50 border border-slate-600 rounded p-4 space-y-3">
           <p className="text-sm text-slate-300">
             Temporary password for <strong>{provider.full_name}</strong>:
@@ -363,8 +366,9 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
         </div>
 
         <p className="text-xs text-slate-400">
-          The user must change this password on first login. Store it securely.
+          Copy it now: it will not be shown again. The user must choose a new password at their next login.
         </p>
+        </>)}
 
         <div className="flex justify-end space-x-3 pt-4 border-t border-slate-700">
           <button
@@ -374,7 +378,7 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
           >
             Close
           </button>
-          <button
+          {!tempPassword && <button
             type="button"
             onClick={handleReset}
             disabled={loading}
@@ -391,7 +395,7 @@ function ResetPasswordModal({ isOpen, onClose, provider, onSuccess }) {
                 <span>Confirm Reset</span>
               </>
             )}
-          </button>
+          </button>}
         </div>
       </div>
     </Modal>
@@ -673,12 +677,10 @@ function UserManagementTab() {
         onSuccess={fetchProviders}
       />
 
-      {selectedProvider && (
+      {selectedProvider && resetModalOpen && (
         <ResetPasswordModal
-          isOpen={resetModalOpen}
           onClose={() => setResetModalOpen(false)}
           provider={selectedProvider}
-          onSuccess={fetchProviders}
         />
       )}
 

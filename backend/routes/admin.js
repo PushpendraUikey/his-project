@@ -1,8 +1,14 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import pool from '../db.js';
 
 const router = Router();
+
+// Letters and digits that are not easily confused (no 0/O, 1/l/I)
+const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+const generateTempPassword = () =>
+  Array.from({ length: 12 }, () => TEMP_PASSWORD_CHARS[randomInt(TEMP_PASSWORD_CHARS.length)]).join('');
 
 /**
  * GET /providers - List all providers with pagination
@@ -205,8 +211,7 @@ router.post('/providers/:id/reset-password', async (req, res) => {
     // Generate temporary password if not provided
     let tempPassword = temporary_password;
     if (!tempPassword) {
-      // Generate a random 12-character password
-      tempPassword = Math.random().toString(36).slice(2, 14);
+      tempPassword = generateTempPassword();
     }
 
     // Hash the password with bcrypt (12 salt rounds)
