@@ -340,7 +340,7 @@ CREATE TABLE IF NOT EXISTS lab_results (
   unit                   VARCHAR(50),
   reference_range_low    VARCHAR(50),
   reference_range_high   VARCHAR(50),
-  abnormal_flag          VARCHAR(5) CHECK (abnormal_flag IN ('L', 'H', 'LL', 'HH', 'N')),
+  abnormal_flag          VARCHAR(5) CHECK (abnormal_flag IN ('L', 'H', 'LL', 'HH', 'N', 'A', 'POS', 'NEG')),
   result_status          VARCHAR(50) NOT NULL DEFAULT 'final' CHECK (result_status IN ('preliminary', 'final', 'amended', 'cancelled')),
   is_critical            BOOLEAN DEFAULT FALSE,
   created_at             TIMESTAMPTZ DEFAULT NOW(),
