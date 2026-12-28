@@ -1,79 +1,158 @@
-# MediCore HIS — Hospital Information System
-### ADT · LIS · HIE with FHIR R4 / HL7 v3
+# MediCore HIS
 
-A full-stack Hospital Information System featuring ADT (Admissions/Discharges/Transfers), LIS (Laboratory Information System), and HIE (Health Information Exchange) with FHIR R4 messaging.
+A hospital information system for patient registration, admissions, nursing, doctors and the laboratory.
+It also records each admission, transfer, discharge and lab result as a FHIR R4 message.
 
----
-
-## Stack
-
-| Layer      | Technology                              |
-|------------|----------------------------------------|
-| Frontend   | React 18 + Tailwind CSS (Vite)         |
-| Backend    | Node.js + Express + JWT Auth           |
-| Database   | PostgreSQL 14+                         |
-| Standards  | FHIR R4, HL7 v2 ADT/ORU, LOINC, SNOMED CT |
-
----
+The included patients and staff are sample data.
 
 ## Features
 
-### 🏥 ADT Module (Admission, Discharge, Transfer)
-- Patient search and fetch from HIS (no re-registration needed)
-- Admit patient → ward and bed assignment → FHIR ADT A01 sent to HIE
-- Internal transfer (change ward/bed) → FHIR ADT A02
-- External transfer (refer to another hospital) → FHIR ADT A02 with destination
-- Discharge → FHIR ADT A03 sent to HIE
+### Patients and Beds
 
-### 🧪 LIS Module (Laboratory Information System)
-- Doctor writes lab orders (CBC, LFT, BMP, Troponin, etc.)
-- Lab technician marks specimen collected
-- Results entry with reference ranges and abnormal flags
-- When all tests result → FHIR ORU R01 auto-sent to HIE
+- Register patients with a unique patient number
+- Keep earlier versions of patient details
+- Admit patients to a free bed
+- Transfer patients to another bed or hospital
+- Discharge patients after a doctor approves
 
-### 🔄 HIE Module (Health Information Exchange)
-- Real-time FHIR R4 message log (ADT A01/A02/A03, ORU R01)
-- Interactive JSON viewer for each FHIR Bundle
-- Resources: MessageHeader, Patient, Encounter, Practitioner, Location, DiagnosticReport, ServiceRequest, Observation
-- Inbound FHIR Bundle endpoint (POST /api/hie/receive)
-- FHIR resource endpoints for Patient, Encounter, DiagnosticReport
+### Clinical Work
 
-### 🔐 Role-based Authentication
+- Record vital signs
+- Write nursing notes
+- Search ICD-11 codes for a diagnosis
+- Order lab tests using LOINC codes
 
-| Role           | Modules Accessible                | Demo Code |
-|----------------|-----------------------------------|-----------|
-| Doctor         | Doctor's View, Lab, HIE           | DOC-001   |
-| Nurse          | Nurse's Station, Admission, HIE   | NRS-001   |
-| Lab Technician | Laboratory, HIE                   | LAB-001   |
-| Admin          | All modules                       | ADM-001   |
+### Laboratory
 
-Default demo password: `password123`
+- Record specimen collection
+- Enter results with reference ranges
+- Flag abnormal or critical results
 
----
+### Messages and Administration
+
+- Create a FHIR message for each patient event
+- View messages from the admin account
+- Receive FHIR bundles from other systems
+- Create, deactivate and reset staff accounts
+- Review the staff account history
+
+## Tech Stack
+
+Frontend:
+
+- React 18
+- Vite
+- Tailwind CSS
+
+Backend:
+
+- Node.js
+- Express
+- JWT login
+
+Database:
+
+- PostgreSQL
+
+## Project Structure
+
+```text
+his-project/
+|-- schema.sql              Database tables
+|-- seed_full.sql           Sample data
+|-- loinc.csv               LOINC codes
+|-- backend/
+|   |-- index.js            Server start
+|   |-- env.example         Example settings
+|   |-- routes/             API routes
+|   |-- services/           FHIR message creation
+|   |-- migrations/         Updates for existing databases
+|   `-- scripts/            ICD-11 and LOINC loaders
+`-- frontend/
+    `-- src/
+        |-- pages/          One screen per role
+        |-- components/     Shared layout
+        |-- context/        Login state
+        `-- lib/            API calls
+```
+
+## Core Workflow
+
+1. The registration desk registers a patient
+2. The admission desk admits the patient to a bed
+3. A nurse records vital signs
+4. A doctor orders lab tests
+5. A lab technician enters the results
+6. The doctor approves a discharge or transfer
+7. The admission desk completes it
+
+## Roles
+
+Each role sees only its own screens.
+
+- `doctor`: Doctor's View
+- `nurse`: Nurse's Station
+- `lab_technician`: Laboratory
+- `registration_desk`: Registration
+- `admission_desk`: Admission
+- `admin`: Admin Panel, HIE messages
 
 ## Setup
 
-### 1. Database
+You need:
+
+- Node.js 18 or newer
+- PostgreSQL 14 or newer
+
+Start in the project folder.
+Change `postgres` if your database user has another name.
+
+### 1. Create the Database
 
 ```bash
-createdb his_db
-psql his_db < schema.sql
-psql his_db < additional_schema.sql
-psql his_db < seed_full.sql
-psql his_db < backend/migrations/hie_tables.sql
+createdb -h localhost -U postgres his_db
+psql -h localhost -U postgres -d his_db -v ON_ERROR_STOP=1 -f schema.sql
+psql -h localhost -U postgres -d his_db -v ON_ERROR_STOP=1 -f seed_full.sql
+psql -h localhost -U postgres -d his_db -v ON_ERROR_STOP=1 -f backend/migrations/icd11_tables.sql
 ```
 
-### 2. Backend
+### 2. Add the Settings
+
+```bash
+cp backend/env.example backend/.env
+openssl rand -hex 32
+```
+
+Edit `backend/.env`:
+
+- Set `DB_PASSWORD` to your database password
+- Set `JWT_SECRET` to the value printed above
+
+The backend does not start without `JWT_SECRET`.
+Never commit `backend/.env`.
+
+### 3. Load the Medical Codes
 
 ```bash
 cd backend
-cp .env.example .env
-# Set DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, JWT_SECRET
 npm install
+node scripts/load_icd11.js
+node scripts/seed_loinc.js
+```
+
+Without this step, diagnosis and lab test searches return nothing.
+
+### 4. Start the Backend
+
+Stay in the `backend` folder.
+
+```bash
 npm run dev
 ```
 
-### 3. Frontend
+### 5. Start the Frontend
+
+Open a second terminal in the project folder.
 
 ```bash
 cd frontend
@@ -81,33 +160,96 @@ npm install
 npm run dev
 ```
 
----
+Open:
 
-## FHIR R4 Messages Generated
+```text
+http://localhost:3000
+```
 
-| HL7 Event | Trigger                              | Resources in Bundle                                              |
-|-----------|--------------------------------------|------------------------------------------------------------------|
-| ADT A01   | Admission Desk → Admit               | MessageHeader, Patient, Encounter, Practitioner, Location        |
-| ADT A02   | Transfer (internal or external)      | MessageHeader, Patient, Encounter, Practitioner, Location        |
-| ADT A03   | Admission Desk → Discharge           | MessageHeader, Patient, Encounter (status: finished)             |
-| ORU R01   | Lab → all tests resulted             | MessageHeader, Patient, ServiceRequest, DiagnosticReport, Observation[] |
+## Demo Accounts
 
----
+Every demo account uses the password `password123`.
 
-## Key API Endpoints
+- `DOC-001`: doctor
+- `NRS-001`: nurse
+- `LAB-001`: lab technician
+- `REG-001`: registration desk
+- `ADT-001`: admission desk
+- `ADM-001`: admin
 
-### HIE / FHIR
-- GET  /api/hie/messages — list FHIR message log
-- GET  /api/hie/stats — ADT/ORU counts
-- POST /api/hie/adt — generate ADT bundle
-- POST /api/hie/lab-result — generate ORU R01 bundle
-- GET  /api/hie/fhir/Patient/:id
-- GET  /api/hie/fhir/Encounter/:id
-- GET  /api/hie/fhir/DiagnosticReport/:id
-- POST /api/hie/receive — receive inbound FHIR Bundle
+## Before Real Use
 
-### ADT
-- POST /api/admission/admit
-- POST /api/admission/discharge
-- POST /api/admission/transfer (internal)
-- POST /api/admission/external-transfer
+**The demo password is public, so never use the demo accounts with real patient data.**
+
+1. Log in as `ADM-001`
+2. Create your own admin account
+3. Log in with the new account
+4. Deactivate every demo account, including `ADM-001`
+5. Remove the demo account list from `frontend/src/pages/Login.jsx`
+
+New accounts must change their password at first login.
+
+## Update an Existing Database
+
+A new database does not need this section.
+It works for databases created from the 7 April 2026 version or later.
+
+1. Back up the database
+2. Stop the backend
+3. Run the files you have not run yet, in the order below
+4. Start the backend
+
+Files in `backend/migrations/`:
+
+1. `hie_tables.sql`
+2. `icd11_tables.sql`
+3. `lab_orders_machine_id.sql`
+4. `lab_results_abnormal_flags.sql`
+5. `hie_inbound_messages.sql`
+6. `admission_and_lab_order_numbers.sql`
+7. `patient_mrn_sequence.sql`
+
+Each file is safe to run again. For example:
+
+```bash
+psql -h localhost -U postgres -d his_db -v ON_ERROR_STOP=1 -f backend/migrations/patient_mrn_sequence.sql
+```
+
+## FHIR Messages
+
+- `ADT_A01`: patient admitted
+- `ADT_A02`: patient transferred
+- `ADT_A03`: patient discharged
+- `ORU_R01`: all results ready for a lab order
+- `INBOUND`: message received from another system
+
+## API Routes
+
+All routes except login need a token in the `Authorization: Bearer` header.
+
+Login:
+
+- `POST /api/auth/login`
+
+Admission:
+
+- `POST /api/admission/admit`
+- `POST /api/admission/transfer`
+- `POST /api/admission/external-transfer`
+- `POST /api/admission/discharge`
+
+Messages, admin only:
+
+- `GET /api/hie/messages`
+- `POST /api/hie/receive`
+- `GET /api/hie/fhir/Patient/:id`
+- `GET /api/hie/fhir/Encounter/:id`
+- `GET /api/hie/fhir/DiagnosticReport/:id`
+
+## Limitations
+
+- Lab machine results are random simulated values
+- Received messages do not update patient records
+- Outgoing messages are stored, not sent to another hospital
+- An outside system must log in as an admin to send messages
+- The repository has no automated tests
