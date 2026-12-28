@@ -18,7 +18,7 @@ dotenv.config();
 const app = express();
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ type: ['application/json', 'application/fhir+json'] }));
 
 // ── Module routes ──────────────────────────────────────────
 app.use('/api/registration', authenticateToken, requireRole(['registration_desk', 'admission_desk']), registrationRoutes);

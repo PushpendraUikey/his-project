@@ -412,8 +412,8 @@ CREATE INDEX idx_transfers_type ON patient_transfers(transfer_type);
 CREATE TABLE IF NOT EXISTS hie_message_log (
   log_id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   message_id     VARCHAR(100) UNIQUE,
-  message_type   VARCHAR(20) NOT NULL CHECK (message_type IN ('ADT_A01', 'ADT_A02', 'ADT_A03', 'ORU_R01')),
-  event_type     VARCHAR(30) NOT NULL CHECK (event_type IN ('ADMIT', 'TRANSFER', 'DISCHARGE', 'LAB_RESULT')),
+  message_type   VARCHAR(20) NOT NULL CHECK (message_type IN ('ADT_A01', 'ADT_A02', 'ADT_A03', 'ORU_R01', 'INBOUND')),
+  event_type     VARCHAR(30) NOT NULL CHECK (event_type IN ('ADMIT', 'TRANSFER', 'DISCHARGE', 'LAB_RESULT', 'RECEIVED')),
   patient_id     UUID REFERENCES patients(patient_id) ON DELETE SET NULL,
   admission_id   UUID REFERENCES admissions(admission_id) ON DELETE SET NULL,
   lab_order_id   UUID REFERENCES lab_orders(lab_order_id) ON DELETE SET NULL,
