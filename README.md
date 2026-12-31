@@ -68,6 +68,7 @@ his-project/
 |   |-- routes/             API routes
 |   |-- services/           FHIR message creation
 |   |-- migrations/         Updates for existing databases
+|   |-- test/               Automated tests
 |   `-- scripts/            ICD-11 and LOINC loaders
 `-- frontend/
     `-- src/
@@ -169,6 +170,23 @@ Open:
 http://localhost:3000
 ```
 
+## Run the Tests
+
+PostgreSQL must be running, and `backend/.env` must have your database password.
+
+```bash
+cd backend
+npm test
+```
+
+- Each test file creates a temporary database named `his_test_...`
+- Your own database is never opened
+- Temporary databases are deleted at the end
+- The database user must be allowed to create databases
+
+GitHub runs the same tests on every pull request.
+It also checks that the frontend builds.
+
 ## Demo Accounts
 
 Every demo account uses the password `password123`.
@@ -258,4 +276,4 @@ Messages, admin only:
 - Received messages do not update patient records
 - Outgoing messages are stored, not sent to another hospital
 - An outside system must log in as an admin to send messages
-- The repository has no automated tests
+- The automated tests do not cover the browser screens

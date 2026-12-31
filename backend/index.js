@@ -44,4 +44,6 @@ app.use((err, _req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`MediCore HIS v3.0 running on :${PORT}`));
+export const server = app.listen(PORT, () => console.log(`MediCore HIS v3.0 running on :${PORT}`));
+
+export default app;
