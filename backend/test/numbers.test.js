@@ -48,6 +48,25 @@ test('25 admissions, then 25 lab orders at once: all succeed with different numb
   assert.equal(unsent, 0, 'admissions without a FHIR message');
 });
 
+test('numbers carry the date in India, also before 05:30 when it is still yesterday in UTC', async (t) => {
+  const numbersAt = async (now) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+    try {
+      const { mrn } = (await register()).body;
+      const { admission_id, admission_number } = (await admit()).body;
+      const { body } = await doctor.post('/doctor/orders', {
+        admission_id, order_type: 'lab', tests: [{ testName: 'Glucose' }],
+      });
+      const order_number = await app.value(
+        'SELECT order_number FROM lab_orders WHERE lab_order_id=$1', [body.lab_order_id]);
+      return [mrn, admission_number, order_number].map(number => number.slice(0, 12));
+    } finally { t.mock.timers.reset(); }
+  };
+  // 23:59 on 31 January and 00:00 on 1 February in India
+  assert.deepEqual(await numbersAt('2026-01-31T18:29:00Z'), ['MRN-20260131', 'ADM-20260131', 'LAB-20260131']);
+  assert.deepEqual(await numbersAt('2026-01-31T18:30:00Z'), ['MRN-20260201', 'ADM-20260201', 'LAB-20260201']);
+});
+
 test('a number is not reused after a record is deleted', async () => {
   const deleted = (await register()).body;
   await app.rows('DELETE FROM patients WHERE patient_id=$1', [deleted.patient_id]);

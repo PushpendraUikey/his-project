@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
+import { todayForNumber } from '../dates.js';
 
 const router = Router();
 
@@ -109,10 +110,9 @@ router.post('/orders', async (req, res, next) => {
 
     // If lab order, create lab_order + lab_order_tests
     if (order_type === 'lab' && tests?.length) {
-      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       const { rows: [{ next }] } = await client.query(`SELECT nextval('lab_order_number_seq') AS next`);
       const seq = String(next).padStart(5, '0');
-      const order_number = `LAB-${datePart}-${seq}`;
+      const order_number = `LAB-${todayForNumber()}-${seq}`;
 
       // Get patient_id from admission
       const { rows: [adm] } = await client.query(
