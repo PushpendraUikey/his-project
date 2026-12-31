@@ -355,7 +355,7 @@ export default function Lab() {
                     </span>
                     {!hasResult(t) && selected.order_status !== 'pending' && (
                       <button className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1"
-                        onClick={() => setShowResult({ order: selected, test: t })}>
+                        onClick={() => { setError(''); setShowResult({ order: selected, test: t }); }}>
                         <Plus className="w-3 h-3" /> Enter Result
                       </button>
                     )}
@@ -453,6 +453,7 @@ export default function Lab() {
       <Modal open={!!showResult} onClose={() => setShowResult(null)} title="Enter Test Result">
         {showResult && (
           <form onSubmit={handleResult} className="space-y-4">
+            <ErrorBanner message={error} />
             <div className="bg-slate-800 rounded-lg px-4 py-3">
               <p className="text-sm font-medium text-slate-200">{showResult.test.test_name}</p>
               <div className="flex items-center gap-3 mt-1">
@@ -470,7 +471,7 @@ export default function Lab() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">Numeric Value</label>
-                <input className="input" type="number" step="0.01" placeholder="e.g. 12.5"
+                <input className="input" type="number" step="any" placeholder="e.g. 12.5"
                   value={resultForm.numeric_value} onChange={e => setRF('numeric_value', e.target.value)} />
               </div>
               <div>
