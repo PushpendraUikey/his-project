@@ -105,7 +105,7 @@ Each role sees only its own screens.
 
 You need:
 
-- Node.js 18 or newer
+- Node.js 20 or newer
 - PostgreSQL 14 or newer
 
 Start in the project folder.
