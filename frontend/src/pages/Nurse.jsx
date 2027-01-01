@@ -356,11 +356,12 @@ export default function Nurse() {
               ['systolic_bp','Systolic BP','mmHg'], ['diastolic_bp','Diastolic BP','mmHg'],
               ['heart_rate','Heart Rate','bpm'], ['temperature','Temperature','°C'],
               ['spo2','SpO₂','%'], ['respiratory_rate','Respiratory Rate','/min'],
-              ['weight_kg','Weight','kg'], ['height_cm','Height','cm'],
-            ].map(([k, label, unit]) => (
+              ['weight_kg','Weight','kg','0.01'], ['height_cm','Height','cm'],
+            ].map(([k, label, unit, step = '0.1']) => (
               <div key={k}>
                 <label className="label">{label} <span className="text-slate-600 normal-case">({unit})</span></label>
-                <input className="input" type="number" step="0.1" placeholder="—"
+                {/* Without min, browsers check the step only on Enter, not when Save is clicked */}
+                <input className="input" type="number" min="0" step={step} placeholder="—"
                   value={vitalsForm[k]} onChange={e => setVF(k, e.target.value)} />
               </div>
             ))}

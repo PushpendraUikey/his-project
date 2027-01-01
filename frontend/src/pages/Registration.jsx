@@ -432,14 +432,14 @@ export default function Registration() {
 
                 {/* Audit Trail */}
                 <div className="pt-4 border-t border-slate-800 space-y-2">
-                  {selected.created_by && (
+                  {selected.created_by_name && (
                     <p className="text-xs text-slate-400">
-                      Created by: <span className="text-slate-300">{selected.created_by}</span>
+                      Created by: <span className="text-slate-300">{selected.created_by_name}</span>
                     </p>
                   )}
-                  {selected.updated_by && (
+                  {selected.updated_by_name && (
                     <p className="text-xs text-slate-400">
-                      Last updated by: <span className="text-slate-300">{selected.updated_by}</span>
+                      Last updated by: <span className="text-slate-300">{selected.updated_by_name}</span>
                     </p>
                   )}
                   {selected.version && (

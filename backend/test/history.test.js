@@ -50,6 +50,24 @@ test('a patient who was never edited has only the registration', async () => {
   assert.deepEqual(history.map(v => [v.version, v.changed_at]), [[1, body.created_at]]);
 });
 
+test('the patient list has the names of who registered and who last edited each patient', async () => {
+  const { body: patient } = await first.post('/registration/patients', newPatient());
+  const names = async () => {
+    const { body } = await first.get(`/registration/patients?q=${patient.mrn}`);
+    return body.map(p => [p.created_by_name, p.updated_by_name]);
+  };
+  assert.deepEqual(await names(), [[first.full_name, null]]);
+
+  const edit = newPatient({ version: 1, phone: '9111111111' });
+  await second.put(`/registration/patients/${patient.patient_id}`, edit);
+  assert.deepEqual(await names(), [[first.full_name, 'Second Clerk']]);
+
+  // The form adds the details from a refused save to the list, so they need the names too
+  const { status, body } = await first.put(`/registration/patients/${patient.patient_id}`, edit);
+  assert.deepEqual([status, body.patient.created_by_name, body.patient.updated_by_name],
+    [409, first.full_name, 'Second Clerk']);
+});
+
 test('an unknown patient is not found', async () => {
   assert.equal((await first.get('/registration/patients/00000000-0000-0000-0000-000000000000/versions')).status, 404);
 });
