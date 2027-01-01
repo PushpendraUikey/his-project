@@ -43,10 +43,11 @@ after(async () => {
 export async function startApp() {
   await onServer(`CREATE DATABASE ${TEST_DB} TEMPLATE template0`);
 
-  // Read by db.js, auth.js and index.js, so these must be set before the imports below
+  // Read by db.js, dates.js, auth.js and index.js, so these must be set before the imports below
   process.env.DB_NAME = TEST_DB;
   process.env.PORT = '0'; // any free port
   process.env.JWT_SECRET = 'secret-for-tests-only';
+  process.env.HOSPITAL_TIME_ZONE = 'Asia/Kolkata';
   console.log = () => {}; // hide the server's progress messages
 
   pool = (await import('../db.js')).default;

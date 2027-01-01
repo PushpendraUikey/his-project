@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
+import { todayForNumber } from '../dates.js';
 import { requireRole } from './auth.js';
 
 const router = Router();
@@ -82,12 +83,8 @@ const validateBloodGroup = (bg) => {
 
 // Helper to generate MRN
 const generateMRN = async (client) => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
   const { rows: [{ next }] } = await client.query(`SELECT nextval('patient_mrn_seq') AS next`);
-  return `MRN-${year}${month}${day}-${String(next).padStart(5, '0')}`;
+  return `MRN-${todayForNumber()}-${String(next).padStart(5, '0')}`;
 };
 
 // Helper to validate patient data

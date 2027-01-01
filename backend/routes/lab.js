@@ -134,8 +134,16 @@ router.post('/orders/:id/process', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// The database keeps 6 decimals. Saving more would change the result, a very small one to 0.
+const fitsSixDecimals = (value) => Number(Number(value).toFixed(6)) === Number(value);
+
 // Enter results for a test
 router.post('/results', async (req, res, next) => {
+  if (!fitsSixDecimals(req.body.numeric_value ?? 0)) {
+    return res.status(400).json({
+      error: 'The numeric value must be a number with at most 6 decimal places. Round it or use a smaller unit.',
+    });
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

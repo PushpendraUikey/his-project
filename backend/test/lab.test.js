@@ -42,6 +42,29 @@ test('a result of zero is kept, not treated as empty', async () => {
   assert.equal(resources((await messages(id))[0], 'Observation')[0].valueQuantity.value, 0);
 });
 
+test('a small result reaches the doctor and the message unchanged', async () => {
+  const values = { Troponin: 0.004, Smallest: 0.000001 };
+  const { id, enter } = await order(...Object.keys(values));
+  for (const [name, numeric_value] of Object.entries(values)) {
+    assert.equal((await enter(name, { numeric_value, unit: 'ng/mL' })).status, 201, name);
+  }
+  const seen = (await doctorSees(id)).tests;
+  const sent = resources((await messages(id))[0], 'Observation');
+  for (const [name, value] of Object.entries(values)) {
+    assert.equal(seen.find(t => t.test_name === name).result, value);
+    assert.equal(sent.find(o => o.code.text === name).valueQuantity.value, value);
+  }
+});
+
+test('a result with more decimals than the database keeps is refused, not changed', async () => {
+  const { id, enter } = await order('Tiny');
+  for (const numeric_value of [0.0000001, 1.1234567, 'abc']) {
+    assert.equal((await enter('Tiny', { numeric_value })).status, 400, String(numeric_value));
+  }
+  assert.equal((await doctorSees(id)).tests[0].result, null);
+  assert.equal((await enter('Tiny', { numeric_value: 0.1 })).status, 201);
+});
+
 test('every flag is saved, shown to the doctor and sent in the message', async () => {
   const sentAs = { N: 'N', L: 'L', H: 'H', LL: 'LL', HH: 'HH', A: 'A', POS: 'A', NEG: 'N' };
   const flags = Object.keys(sentAs);

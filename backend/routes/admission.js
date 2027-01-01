@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
+import { todayForNumber } from '../dates.js';
 import { sendADTMessage } from '../services/fhir-messaging.js';
 import { requireRole } from './auth.js';
 
@@ -133,10 +134,9 @@ router.post('/admit', admissionDeskOnly, async (req, res, next) => {
     }
 
     // Auto admission number
-    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const { rows: [{ next }] } = await client.query(`SELECT nextval('admission_number_seq') AS next`);
     const seq = String(next).padStart(5, '0');
-    const admission_number = `ADM-${datePart}-${seq}`;
+    const admission_number = `ADM-${todayForNumber()}-${seq}`;
 
     const { rows: [admission] } = await client.query(
       `INSERT INTO admissions

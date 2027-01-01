@@ -131,6 +131,7 @@ Edit `backend/.env`:
 
 - Set `DB_PASSWORD` to your database password
 - Set `JWT_SECRET` to the value printed above
+- Change `HOSPITAL_TIME_ZONE` if the hospital is outside India
 
 The backend does not start without `JWT_SECRET`.
 Never commit `backend/.env`.
