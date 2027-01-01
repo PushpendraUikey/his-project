@@ -129,11 +129,16 @@ const validatePatientData = (data) => {
   return errors;
 };
 
+// Who registered the patient (p) and who last edited them
+const STAFF_NAMES = `
+  (SELECT full_name FROM providers WHERE provider_id = p.created_by) AS created_by_name,
+  (SELECT full_name FROM providers WHERE provider_id = p.updated_by) AS updated_by_name`;
+
 // GET /patients - Search by MRN, name, phone, or general query q (limit 50)
 router.get('/patients', async (req, res) => {
   try {
     const { mrn, name, phone, q, unadmitted } = req.query;
-    let query = 'SELECT p.* FROM patients p WHERE 1=1';
+    let query = `SELECT p.*, ${STAFF_NAMES} FROM patients p WHERE 1=1`;
     const params = [];
 
     if (unadmitted === 'true') {
@@ -405,7 +410,7 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
     await client.query('BEGIN');
 
     // Fetch current patient to create version snapshot. The lock makes other saves wait for this one.
-    const currentPatientQuery = 'SELECT * FROM patients WHERE patient_id = $1 FOR UPDATE';
+    const currentPatientQuery = `SELECT p.*, ${STAFF_NAMES} FROM patients p WHERE patient_id = $1 FOR UPDATE`;
     const currentPatientResult = await client.query(currentPatientQuery, [id]);
 
     if (currentPatientResult.rows.length === 0) {
