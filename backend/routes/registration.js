@@ -361,7 +361,8 @@ router.post('/patients', registrationOnly, async (req, res) => {
   }
 });
 
-// PUT /patients/:id - Update patient with versioning
+// PUT /patients/:id - Update patient with versioning. "version" is the one the form was opened with,
+// so that a save cannot replace changes the clerk has not seen.
 router.put('/patients/:id', registrationOnly, async (req, res) => {
   const client = await pool.connect();
 
@@ -377,7 +378,7 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
       national_id,
       email,
       blood_group,
-      insurance
+      version
     } = req.body;
 
     // Validate all fields
@@ -393,14 +394,18 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
       blood_group
     });
 
+    if (!Number.isInteger(version)) {
+      validationErrors.push('version is required and must be the version of the patient being edited');
+    }
+
     if (validationErrors.length > 0) {
       return res.status(400).json({ errors: validationErrors });
     }
 
     await client.query('BEGIN');
 
-    // Fetch current patient to create version snapshot
-    const currentPatientQuery = 'SELECT * FROM patients WHERE patient_id = $1';
+    // Fetch current patient to create version snapshot. The lock makes other saves wait for this one.
+    const currentPatientQuery = 'SELECT * FROM patients WHERE patient_id = $1 FOR UPDATE';
     const currentPatientResult = await client.query(currentPatientQuery, [id]);
 
     if (currentPatientResult.rows.length === 0) {
@@ -409,6 +414,13 @@ router.put('/patients/:id', registrationOnly, async (req, res) => {
     }
 
     const currentPatient = currentPatientResult.rows[0];
+    if (version !== currentPatient.version) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: 'This patient was changed after you opened the form, so your changes were not saved.',
+        patient: currentPatient,
+      });
+    }
     const nextVersion = currentPatient.version + 1;
 
     // Insert version snapshot of current data

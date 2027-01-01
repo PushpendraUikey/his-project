@@ -18,6 +18,20 @@ const historyValue = (field, value) => {
   return field === 'address' ? formatAddress(value) : value;
 };
 
+const changedFields = (from, to) => Object.keys(FIELD_LABELS)
+  .filter(field => historyValue(field, from[field]) !== historyValue(field, to[field]))
+  .map(field => ({ field, from: from[field], to: to[field] }));
+
+const Change = ({ field, from, to }) => (
+  <p>
+    <span className="text-slate-500">{FIELD_LABELS[field]}:</span>{' '}
+    {historyValue(field, from)} → {historyValue(field, to)}
+  </p>
+);
+
+// As a ref, runs once when the element appears
+const scrollToIt = (element) => element?.scrollIntoView({ block: 'nearest' });
+
 // Factories prevent shared-reference state bugs on reset / re-open
 const makeEmptyForm = () => ({
   first_name: '', last_name: '', dob: '', gender: 'male', blood_group: '',
@@ -121,6 +135,7 @@ export default function Registration() {
   const [error, setError]          = useState('');
   const [showForm, setShowForm]    = useState(false);
   const [editPatient, setEdit]     = useState(null);
+  const [newerPatient, setNewer]   = useState(null); // set when someone else changed the patient being edited
   const [form, setForm]            = useState(makeEmptyForm);
   const [errors, setErrors]        = useState(makeEmptyErrors);
   const [saving, setSaving]        = useState(false);
@@ -147,12 +162,13 @@ export default function Registration() {
   function openNew() {
     setForm(makeEmptyForm());
     setErrors(makeEmptyErrors());
-    setEdit(null);
+    setEdit(null); setNewer(null); setError('');
     setShowForm(true);
   }
 
   function openEdit(p) {
     setForm({
+      version: p.version,
       first_name: p.first_name, last_name: p.last_name,
       dob: p.dob || '', gender: p.gender,
       blood_group: p.blood_group || '', national_id: p.national_id || '',
@@ -161,7 +177,7 @@ export default function Registration() {
       insurance: { provider_name: '', policy_number: '', group_number: '', valid_from: '', valid_to: '' },
     });
     setErrors(makeEmptyErrors());
-    setEdit(p);
+    setEdit(p); setNewer(null); setError('');
     setShowForm(true);
   }
 
@@ -232,6 +248,11 @@ export default function Registration() {
       load(query);
     } catch (e) {
       setError(e.message);
+      const newer = e.data?.patient;
+      if (newer) {
+        setNewer(newer);
+        setPatients(list => list.map(p => p.patient_id === newer.patient_id ? newer : p));
+      }
     } finally {
       setSaving(false);
     }
@@ -457,12 +478,7 @@ export default function Registration() {
                         {v.version > 1 && (
                           <div className="text-sm text-slate-300 bg-slate-900/50 rounded p-2 mt-3 space-y-1">
                             {v.changes.length === 0 && <p>Saved without changes</p>}
-                            {v.changes.map(({ field, from, to }) => (
-                              <p key={field}>
-                                <span className="text-slate-500">{FIELD_LABELS[field]}:</span>{' '}
-                                {historyValue(field, from)} → {historyValue(field, to)}
-                              </p>
-                            ))}
+                            {v.changes.map(c => <Change key={c.field} {...c} />)}
                           </div>
                         )}
                       </div>
@@ -680,8 +696,19 @@ export default function Registration() {
             </div>
           )}
 
+          {newerPatient && (
+            <div ref={scrollToIt} className="text-sm text-slate-300 bg-slate-950/50 border border-slate-700 rounded-lg p-4 space-y-1">
+              <p className="font-medium text-slate-200">Not saved. Someone else changed this patient meanwhile:</p>
+              {changedFields(editPatient, newerPatient).map(c => <Change key={c.field} {...c} />)}
+              <p className="text-slate-400 pt-2">Load the latest details, then make your changes again. What you typed will be cleared.</p>
+              <button type="button" className="btn-secondary" onClick={() => openEdit(newerPatient)}>
+                Load latest details
+              </button>
+            </div>
+          )}
+
           <div className="flex gap-3 pt-2">
-            <button type="submit" className="btn-primary flex items-center gap-2" disabled={saving}>
+            <button type="submit" className="btn-primary flex items-center gap-2" disabled={saving || !!newerPatient}>
               {saving ? <Spinner className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               {editPatient ? 'Update Patient' : 'Register Patient'}
             </button>
