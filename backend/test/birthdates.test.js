@@ -20,9 +20,9 @@ test('editing a patient does not move the birth date', async () => {
   const { patient_id } = (await register('1990-01-05')).body;
   const path = `/registration/patients/${patient_id}`;
   for (let edit = 1; edit <= 3; edit++) {
-    const { dob } = (await registration.get(path)).body;
+    const { dob, version } = (await registration.get(path)).body;
     assert.equal(dob, '1990-01-05');
-    assert.equal((await registration.put(path, newPatient({ dob }))).status, 200);
+    assert.equal((await registration.put(path, newPatient({ dob, version }))).status, 200);
   }
   assert.equal(await saved(patient_id), '1990-01-05');
   const earlier = await app.rows('SELECT dob::text FROM patient_versions WHERE patient_id=$1', [patient_id]);

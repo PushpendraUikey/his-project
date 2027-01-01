@@ -22,8 +22,10 @@ before(async () => {
 
 test('each entry shows what that edit changed and who made it, newest first', async () => {
   const address = { ...newPatient().address, city: 'Mumbai' };
-  await second.put(path, newPatient({ phone: '9111111111', dob: '1990-02-02' }));
-  await first.put(path, newPatient({ phone: '9111111111', dob: '1990-02-02', address, email: 'a@example.com' }));
+  await second.put(path, newPatient({ version: 1, phone: '9111111111', dob: '1990-02-02' }));
+  await first.put(path, newPatient({
+    version: 2, phone: '9111111111', dob: '1990-02-02', address, email: 'a@example.com',
+  }));
 
   const { status, body } = await first.get(`${path}/versions`);
   assert.equal(status, 200);

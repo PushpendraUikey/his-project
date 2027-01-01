@@ -41,7 +41,7 @@ async function req(path, options = {}) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     const errorMsg = err.error || (err.errors ? err.errors.join('\\n') : 'Request failed');
-    throw new Error(errorMsg);
+    throw Object.assign(new Error(errorMsg), { data: err });
   }
   return res.json();
 }
