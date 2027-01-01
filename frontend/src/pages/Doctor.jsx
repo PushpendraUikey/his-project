@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Stethoscope, FlaskConical, ClipboardList, ChevronRight, Plus, AlertCircle, Network, ArrowRightLeft, CheckCircle2, XCircle, Clock } from 'lucide-react';
 import { api, formatDateTime, age } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -17,7 +17,7 @@ export default function Doctor() {
   const [error, setError]         = useState('');
   const [selected, setSelected]   = useState(null);
   const [context, setContext]     = useState(null);
-  const [ctxLoading, setCtxLoad]  = useState(false);
+  const openId                    = useRef(null); // admission on screen, to ignore late replies for others
   const [detailTab, setDetailTab] = useState('overview');
   const [showOrder, setShowOrder] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
@@ -70,11 +70,16 @@ export default function Doctor() {
     if (adm.admission_id !== selected?.admission_id) {
       setOrderForm(EMPTY_ORDER); setLoincSearch(''); clearTransfer(); setApprovalNotes('');
     }
-    setSelected(adm); setDetailTab('overview'); setCtxLoad(true);
-    try {
-      setContext(await api.getPatientContext(adm.admission_id));
-    } catch (e) { setError(e.message); }
-    finally { setCtxLoad(false); }
+    openId.current = adm.admission_id;
+    setSelected(adm); setContext(null); setDetailTab('overview'); setError('');
+    try { await loadContext(adm.admission_id); }
+    catch (e) { if (openId.current === adm.admission_id) setError(e.message); }
+  }
+
+  // The reply may arrive after the doctor has opened another patient
+  async function loadContext(admissionId) {
+    const ctx = await api.getPatientContext(admissionId);
+    if (openId.current === admissionId) setContext(ctx);
   }
 
   async function submitOrder(e) {
@@ -87,8 +92,7 @@ export default function Doctor() {
       });
       setShowOrder(false);
       setOrderForm(EMPTY_ORDER);
-      const ctx = await api.getPatientContext(selected.admission_id);
-      setContext(ctx);
+      await loadContext(selected.admission_id);
       // If lab order was created, no FHIR ORU yet — that fires when results are finalised
       if (orderForm.order_type === 'lab') {
         showFhir('🧪 Lab order created. FHIR ORU R01 will be sent when results are finalised.');
@@ -154,8 +158,7 @@ export default function Doctor() {
         notes: approvalNotes,
       });
       // Refresh context to show updated approval status
-      const ctx = await api.getPatientContext(selected.admission_id);
-      setContext(ctx);
+      await loadContext(selected.admission_id);
       // Reload patient list to update badges
       load();
       setShowApprovalModal(false);
@@ -200,8 +203,7 @@ export default function Doctor() {
         diagnosis_description: description,
       });
       // Refresh context to reflect the new coded diagnosis
-      const ctx = await api.getPatientContext(selected.admission_id);
-      setContext(ctx);
+      await loadContext(selected.admission_id);
     } catch (e) { setError(e.message); }
     finally { setIcdSaving(false); }
   }
@@ -299,15 +301,16 @@ export default function Doctor() {
             <Stethoscope className="w-12 h-12 mb-4 opacity-30" />
             <p className="text-sm">Select a patient to view full context</p>
           </div>
-        ) : ctxLoading ? (
-          <div className="flex justify-center py-16"><Spinner /></div>
-        ) : error ? (
+        ) : !context && error ? (
           <div className="flex flex-col items-center justify-center h-full">
             <ErrorBanner message={error} />
-            <button className="mt-4 btn-secondary" onClick={() => load()}>Retry</button>
+            <button className="mt-4 btn-secondary" onClick={() => openPatient(selected)}>Retry</button>
           </div>
-        ) : context ? (
+        ) : !context ? (
+          <div className="flex justify-center py-16"><Spinner /></div>
+        ) : (
           <>
+            <ErrorBanner message={error} />
             {/* Header */}
             <div className="card mb-5">
               <div className="flex items-start justify-between">
@@ -586,7 +589,7 @@ export default function Doctor() {
               </div>
             )}
           </>
-        ) : null}
+        )}
       </div>
 
       {/* Write Order modal */}
