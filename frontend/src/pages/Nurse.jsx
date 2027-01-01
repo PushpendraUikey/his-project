@@ -1,12 +1,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { HeartPulse, Thermometer, Wind, Activity, Plus, FileText, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
-import { api, formatDateTime, age, getVitalStatus, getBpStatus, criticalVitals, VITAL_STATUS_COLORS } from '../lib/api';
+import { api, formatDateTime, formatTime, age, getVitalStatus, getBpStatus, criticalVitals, VITAL_STATUS_COLORS } from '../lib/api';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, StatCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
 const EMPTY_VITALS = { systolic_bp:'', diastolic_bp:'', heart_rate:'', temperature:'', spo2:'', respiratory_rate:'', weight_kg:'', height_cm:'' };
 const NO_DETAILS = { vitals: [], notes: [] };
 const EMPTY_NOTE = { note_type: 'nursing', note_content: '' };
+const REFRESH_MS = 30 * 1000;
+
+async function fetchDetails(admissionId) {
+  const [vitals, notes] = await Promise.all([api.getVitals(admissionId), api.getNotes(admissionId)]);
+  return { vitals, notes };
+}
 
 export default function Nurse() {
   const { user } = useAuth();
@@ -28,30 +34,52 @@ export default function Nurse() {
   const [vitalsForm, setVitalsForm] = useState(EMPTY_VITALS);
   const [noteForm, setNoteForm] = useState(EMPTY_NOTE);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const [updatedAt, setUpdatedAt]   = useState(null);
+  const [outdated, setOutdated]     = useState(false); // the last update failed or has not answered
+  const updates                     = useRef({ started: 0, shown: 0 });
+
+  // Loads the list and the open patient, so that what other nurses record appears here too
+  const refresh = useCallback(async () => {
+    const update = ++updates.current.started;
+    const id = openId.current;
     try {
-      const adm = await api.getNurseAdmissions();
+      const [adm, latest] = await Promise.all([
+        api.getNurseAdmissions(),
+        id && fetchDetails(id).catch(() => null), // must not hold back the list
+      ]);
+      if (update < updates.current.shown) return; // a later update is already on screen
+      updates.current.shown = update;
       setAdmissions(adm);
-    } catch (e) { setError(e.message); }
-    finally { setLoading(false); }
+      setSelected(open => adm.find(a => a.admission_id === open?.admission_id) || open);
+      if (latest && openId.current === id) setDetails(latest);
+      const complete = !id || !!latest;
+      if (complete) setUpdatedAt(new Date());
+      setOutdated(!complete);
+    } catch {
+      if (update > updates.current.shown) setOutdated(true);
+    }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setLoading(true);
+    refresh().finally(() => setLoading(false));
+    const timer = setInterval(() => {
+      if (updates.current.shown < updates.current.started) setOutdated(true);
+      refresh();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   async function openPatient(adm) {
     openId.current = adm.admission_id;
     setSelected(adm); setDetails(null); setDetailTab('vitals'); setError('');
     // Unsaved entries belong to the patient they were typed for
     if (adm.admission_id !== selected?.admission_id) { setVitalsForm(EMPTY_VITALS); setNoteForm(EMPTY_NOTE); }
-    try { await loadDetails(adm.admission_id); }
-    catch (e) { if (openId.current === adm.admission_id) setError(e.message); }
-  }
-
-  // The reply may arrive after the nurse has opened another patient
-  async function loadDetails(admissionId) {
-    const [vitals, notes] = await Promise.all([api.getVitals(admissionId), api.getNotes(admissionId)]);
-    if (openId.current === admissionId) setDetails({ vitals, notes });
+    // The reply may arrive after the nurse has opened another patient
+    try {
+      const latest = await fetchDetails(adm.admission_id);
+      if (openId.current === adm.admission_id) setDetails(latest);
+    } catch (e) { if (openId.current === adm.admission_id) setError(e.message); }
   }
 
   async function submitVitals(e) {
@@ -61,8 +89,7 @@ export default function Nurse() {
       Object.entries(vitalsForm).forEach(([k, v]) => { if (v !== '') payload[k] = parseFloat(v); });
       await api.recordVitals(payload);
       setShowVitals(false); setVitalsForm(EMPTY_VITALS);
-      // The list too, as the patient may now be critical or no longer be
-      await Promise.all([loadDetails(selected.admission_id), api.getNurseAdmissions().then(setAdmissions)]);
+      await refresh(); // the list too, as the patient may now be critical or no longer be
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -72,7 +99,7 @@ export default function Nurse() {
     try {
       await api.addNote({ admission_id: selected.admission_id, author_id: nurseId, ...noteForm });
       setShowNote(false); setNoteForm(EMPTY_NOTE);
-      await loadDetails(selected.admission_id);
+      await refresh();
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -114,7 +141,7 @@ export default function Nurse() {
         <div className="px-4 py-4 border-b border-slate-800">
           <h2 className="font-semibold text-slate-200 mb-1">Nurse's Station</h2>
           <div className="flex items-center gap-2 mb-3">
-            <p className="text-xs text-slate-500">{admissions.length} active patients</p>
+            <p className="text-xs text-slate-500">{updatedAt ? `${admissions.length} active patients` : 'Patients'}</p>
             {criticalCount > 0 && (
               <span className="badge badge-red text-xs flex items-center gap-1">
                 <AlertCircle className="w-3 h-3" />
@@ -122,6 +149,11 @@ export default function Nurse() {
               </span>
             )}
           </div>
+          {outdated ? (
+            <p className="text-xs text-orange-400">
+              {updatedAt ? `Not updated since ${formatTime(updatedAt)}` : 'The list could not be loaded'}. Trying again.
+            </p>
+          ) : updatedAt && <p className="text-xs text-slate-600">Updated {formatTime(updatedAt)}</p>}
           <div className="mt-3">
             <label className="label">Logged in as</label>
             <p className="text-xs text-slate-300 bg-slate-800 rounded px-3 py-2">{nurseName}</p>
@@ -131,7 +163,7 @@ export default function Nurse() {
           {loading ? (
             <div className="flex justify-center py-8"><Spinner /></div>
           ) : admissions.length === 0 ? (
-            <EmptyState icon={HeartPulse} message="No active patients" />
+            updatedAt && <EmptyState icon={HeartPulse} message="No active patients" />
           ) : (
             sortedAdmissions.map(a => {
               const isCritical = isPatientCritical(a);
