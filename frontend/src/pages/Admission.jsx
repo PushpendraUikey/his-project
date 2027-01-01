@@ -78,6 +78,18 @@ export default function Admission() {
     } catch {}
   }
 
+  // Both forms start empty, so cancelled entries never appear under another patient
+  function openAdmit() {
+    setError(''); setForm(EMPTY_ADMIT); setPtSearch('');
+    setShowAdmit(true);
+  }
+
+  function openTransfer(admission) {
+    setError(''); setTransferType('internal'); setTransferBedId('');
+    setTransferFacility(''); setTransferAddress(''); setTransferReason('');
+    setShowTransfer(admission);
+  }
+
   async function handleAdmit(e) {
     e.preventDefault(); setSaving(true); setError('');
     try {
@@ -92,7 +104,7 @@ export default function Admission() {
         });
         showFhir('✅ FHIR ADT A01 (Admit) sent to HIE');
       } catch { showFhir('⚠️ ADT message failed — patient admitted'); }
-      setShowAdmit(false); setForm(EMPTY_ADMIT); setPtSearch(''); loadAll();
+      setShowAdmit(false); loadAll();
     } catch (e) { setError(e.message); refreshBeds(); }
     finally { setSaving(false); }
   }
@@ -155,8 +167,7 @@ export default function Admission() {
         });
         showFhir(`✅ FHIR ADT A02 (Transfer) sent to HIE → ${transferType === 'external' ? transferFacility : 'internal'}`);
       } catch { showFhir('⚠️ FHIR ADT message failed'); }
-      setShowTransfer(null); setTransferBedId(''); setTransferFacility('');
-      setTransferAddress(''); setTransferReason(''); loadAll();
+      setShowTransfer(null); loadAll();
     } catch (e) { setError(e.message); refreshBeds(); }
     finally { setSaving(false); }
   }
@@ -216,7 +227,7 @@ export default function Admission() {
         title="Admission Desk (ADT)"
         subtitle="Admissions, Discharges & Transfers — FHIR R4 ADT messages sent to HIE automatically"
         actions={
-          <button className="btn-primary flex items-center gap-2" onClick={() => setShowAdmit(true)}>
+          <button className="btn-primary flex items-center gap-2" onClick={openAdmit}>
             <Plus className="w-4 h-4" /> Admit Patient
           </button>
         }
@@ -303,7 +314,7 @@ export default function Admission() {
                                     ? 'btn-secondary'
                                     : 'bg-slate-700/50 text-slate-500 border border-slate-700 cursor-not-allowed opacity-50'
                                 }`}
-                                onClick={() => { if (canTransfer) { setShowTransfer(a); setTransferType('internal'); } }}
+                                onClick={() => { if (canTransfer) openTransfer(a); }}
                                 disabled={!canTransfer}>
                                 <ArrowRightLeft className="w-3 h-3" /> Transfer
                                 {canTransfer && <CheckCircle className="w-3 h-3 text-amber-400" />}
