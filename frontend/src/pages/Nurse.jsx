@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { HeartPulse, Thermometer, Wind, Activity, Plus, FileText, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
-import { api, formatDateTime, age, getVitalStatus, VITAL_STATUS_COLORS, VITAL_RANGES } from '../lib/api';
+import { api, formatDateTime, age, getVitalStatus, getBpStatus, criticalVitals, VITAL_STATUS_COLORS } from '../lib/api';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, StatCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
@@ -61,7 +61,8 @@ export default function Nurse() {
       Object.entries(vitalsForm).forEach(([k, v]) => { if (v !== '') payload[k] = parseFloat(v); });
       await api.recordVitals(payload);
       setShowVitals(false); setVitalsForm(EMPTY_VITALS);
-      await loadDetails(selected.admission_id);
+      // The list too, as the patient may now be critical or no longer be
+      await Promise.all([loadDetails(selected.admission_id), api.getNurseAdmissions().then(setAdmissions)]);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -78,14 +79,7 @@ export default function Nurse() {
 
   function setVF(k, v) { setVitalsForm(f => ({ ...f, [k]: v })); }
 
-  // Check if patient is in critical condition
-  const isPatientCritical = (adm) => {
-    // Find the latest vitals for this admission
-    const patientVitals = vitals.filter(v => v.admission_id === adm.admission_id);
-    if (!patientVitals.length) return false;
-    const lv = patientVitals[0];
-    return (lv.spo2 < 90) || (lv.systolic_bp < 80 || lv.systolic_bp > 180) || (lv.heart_rate < 40 || lv.heart_rate > 150) || (lv.temperature > 39.5);
-  };
+  const isPatientCritical = (adm) => criticalVitals(adm.latest_vitals).length > 0;
 
   // Get critical patients count
   const criticalCount = admissions.filter(isPatientCritical).length;
@@ -99,28 +93,8 @@ export default function Nurse() {
     return 0;
   });
 
-  const vitalIcon = (label, value, unit, vital_key) => {
-    let status = 'normal';
-    let statusColor = 'bg-slate-800';
-
-    // Determine status based on vital key
-    if (vital_key === 'systolic_bp' && value) {
-      status = getVitalStatus('systolic_bp', value);
-      statusColor = VITAL_STATUS_COLORS[status];
-    } else if (vital_key === 'heart_rate' && value) {
-      status = getVitalStatus('heart_rate', value);
-      statusColor = VITAL_STATUS_COLORS[status];
-    } else if (vital_key === 'spo2' && value) {
-      status = getVitalStatus('spo2', value);
-      statusColor = VITAL_STATUS_COLORS[status];
-    } else if (vital_key === 'temperature' && value) {
-      status = getVitalStatus('temperature', value);
-      statusColor = VITAL_STATUS_COLORS[status];
-    } else if (vital_key === 'respiratory_rate' && value) {
-      status = getVitalStatus('respiratory_rate', value);
-      statusColor = VITAL_STATUS_COLORS[status];
-    }
-
+  const vitalIcon = (label, value, unit, status) => {
+    const statusColor = value ? VITAL_STATUS_COLORS[status] : 'bg-slate-800';
     const textColor = status === 'critical' ? 'text-red-400' : status === 'warning' ? 'text-orange-400' : 'text-slate-100';
 
     return (
@@ -180,6 +154,9 @@ export default function Nurse() {
                       </span>
                     </div>
                   </div>
+                  {isCritical && (
+                    <p className="text-xs text-red-400 mb-1">{criticalVitals(a.latest_vitals).join(' · ')}</p>
+                  )}
                   <p className="text-xs text-slate-500">Bed {a.bed_number} · {a.ward_name}</p>
                   <p className="text-xs text-slate-600 mt-0.5">{age(a.dob)} · {a.gender}</p>
                   {a.last_vitals_at && (
@@ -257,10 +234,10 @@ export default function Nurse() {
                 <div className="mb-5">
                   <p className="section-title">Latest Vitals · {formatDateTime(lv.recorded_at)}</p>
                   <div className="grid grid-cols-4 gap-3">
-                    {vitalIcon('Blood Pressure', lv.systolic_bp && lv.diastolic_bp ? `${lv.systolic_bp}/${lv.diastolic_bp}` : null, 'mmHg', 'systolic_bp')}
-                    {vitalIcon('Heart Rate', lv.heart_rate, 'bpm', 'heart_rate')}
-                    {vitalIcon('SpO₂', lv.spo2, '%', 'spo2')}
-                    {vitalIcon('Temperature', lv.temperature, '°C', 'temperature')}
+                    {vitalIcon('Blood Pressure', lv.systolic_bp && lv.diastolic_bp ? `${lv.systolic_bp}/${lv.diastolic_bp}` : null, 'mmHg', getBpStatus(lv))}
+                    {vitalIcon('Heart Rate', lv.heart_rate, 'bpm', getVitalStatus('heart_rate', lv.heart_rate))}
+                    {vitalIcon('SpO₂', lv.spo2, '%', getVitalStatus('spo2', lv.spo2))}
+                    {vitalIcon('Temperature', lv.temperature, '°C', getVitalStatus('temperature', lv.temperature))}
                   </div>
                 </div>
               );
@@ -300,7 +277,7 @@ export default function Nurse() {
 
                           let statusColor = 'text-slate-300';
                           if (key) {
-                            const status = getVitalStatus(key, key === 'systolic_bp' ? v.systolic_bp : key === 'heart_rate' ? v.heart_rate : key === 'spo2' ? v.spo2 : key === 'temperature' ? v.temperature : v.respiratory_rate);
+                            const status = key === 'systolic_bp' ? getBpStatus(v) : getVitalStatus(key, v[key]);
                             statusColor = status === 'critical' ? 'text-red-400' : status === 'warning' ? 'text-orange-400' : 'text-green-400';
                           }
 

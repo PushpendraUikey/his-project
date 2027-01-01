@@ -3,6 +3,13 @@ import pool from '../db.js';
 
 const router = Router();
 
+// A later check may leave some vitals out, so take the newest value of each one
+const newest = (column) => `'${column}',
+  (array_agg(${column} ORDER BY recorded_at DESC) FILTER (WHERE ${column} IS NOT NULL))[1]`;
+const LATEST_VITALS = `json_build_object(${
+  ['systolic_bp', 'diastolic_bp', 'heart_rate', 'temperature', 'spo2', 'respiratory_rate'].map(newest).join(', ')
+})`;
+
 // All active admissions for nurse view
 router.get('/admissions', async (_req, res, next) => {
   try {
@@ -13,13 +20,16 @@ router.get('/admissions', async (_req, res, next) => {
               p.mrn, p.dob, p.gender, p.blood_group,
               b.bed_number, w.ward_name, w.ward_type,
               pr.full_name AS attending_doctor,
-              (SELECT recorded_at FROM vital_signs WHERE admission_id = a.admission_id
-               ORDER BY recorded_at DESC LIMIT 1) AS last_vitals_at
+              v.last_vitals_at, v.latest_vitals
        FROM admissions a
        JOIN patients p ON p.patient_id = a.patient_id
        LEFT JOIN beds b ON b.bed_id = a.bed_id
        LEFT JOIN wards w ON w.ward_id = b.ward_id
        LEFT JOIN providers pr ON pr.provider_id = a.attending_provider_id
+       CROSS JOIN LATERAL (
+         SELECT MAX(recorded_at) AS last_vitals_at, ${LATEST_VITALS} AS latest_vitals
+         FROM vital_signs WHERE admission_id = a.admission_id
+       ) v
        WHERE a.status = 'admitted'
        ORDER BY w.ward_name, b.bed_number`
     );

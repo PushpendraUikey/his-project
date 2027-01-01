@@ -1,8 +1,22 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, UserPlus, User, Phone, Mail, Edit2, ChevronRight, History } from 'lucide-react';
-import { api, formatDate, formatDateTime, age, today } from '../lib/api';
+import { api, formatDate, formatTime, age, today } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState } from '../components/ui';
+
+const formatAddress = (a) =>
+  [a?.line1, a?.city, [a?.state, a?.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+
+const FIELD_LABELS = {
+  first_name: 'First name', last_name: 'Last name', dob: 'Date of birth', gender: 'Gender',
+  blood_group: 'Blood group', phone: 'Phone', email: 'Email', national_id: 'Aadhaar number', address: 'Address',
+};
+
+const historyValue = (field, value) => {
+  if (!value) return 'empty';
+  if (field === 'dob') return formatDate(value);
+  return field === 'address' ? formatAddress(value) : value;
+};
 
 // Factories prevent shared-reference state bugs on reset / re-open
 const makeEmptyForm = () => ({
@@ -330,7 +344,7 @@ export default function Registration() {
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-semibold text-slate-100">{selected.first_name} {selected.last_name}</h3>
                   {versions.length > 0 && (
-                    <span className="badge bg-blue-500/20 text-blue-300 text-xs">v{versions.length}</span>
+                    <span className="badge bg-blue-500/20 text-blue-300 text-xs">v{versions[0].version}</span>
                   )}
                 </div>
                 <p className="text-sm font-mono text-cyan-400">{selected.mrn}</p>
@@ -391,10 +405,7 @@ export default function Registration() {
                 <div>
                   <p className="label">Address</p>
                   <p className="text-sm text-slate-200">
-                    {selected.address?.line1}{selected.address?.line1 && ', '}
-                    {selected.address?.city}{selected.address?.city && ', '}
-                    {selected.address?.state}{selected.address?.state && ' '}
-                    {selected.address?.pincode}
+                    {formatAddress(selected.address)}
                   </p>
                 </div>
 
@@ -431,25 +442,27 @@ export default function Registration() {
                 {versionLoading ? (
                   <div className="flex justify-center py-8"><Spinner /></div>
                 ) : versions.length === 0 ? (
-                  <div className="py-8 text-center text-slate-400">No version history available</div>
+                  <div className="py-8 text-center text-slate-400">The history could not be loaded. Click History to try again.</div>
                 ) : (
                   <div className="space-y-4">
-                    {versions.map((v, idx) => (
-                      <div key={idx} className="border border-slate-800 rounded-lg p-4">
-                        <div className="flex items-start justify-between mb-3">
-                          <div>
-                            <p className="font-medium text-slate-200">Version {v.version_number}</p>
-                            <p className="text-xs text-slate-400">
-                              Changed by: <span className="text-slate-300">{v.changed_by || 'System'}</span>
-                            </p>
-                            <p className="text-xs text-slate-400">
-                              {formatDateTime(v.changed_at)}
-                            </p>
-                          </div>
-                        </div>
-                        {v.diff_summary && (
-                          <div className="text-sm text-slate-300 bg-slate-900/50 rounded p-2">
-                            {v.diff_summary}
+                    {versions.map(v => (
+                      <div key={v.version} className="border border-slate-800 rounded-lg p-4">
+                        <p className="font-medium text-slate-200">
+                          Version {v.version}{v.version === 1 && ' · Registered'}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {formatDate(v.changed_at)}, {formatTime(v.changed_at)} by{' '}
+                          <span className="text-slate-300">{v.changed_by || 'unknown'}</span>
+                        </p>
+                        {v.version > 1 && (
+                          <div className="text-sm text-slate-300 bg-slate-900/50 rounded p-2 mt-3 space-y-1">
+                            {v.changes.length === 0 && <p>Saved without changes</p>}
+                            {v.changes.map(({ field, from, to }) => (
+                              <p key={field}>
+                                <span className="text-slate-500">{FIELD_LABELS[field]}:</span>{' '}
+                                {historyValue(field, from)} → {historyValue(field, to)}
+                              </p>
+                            ))}
                           </div>
                         )}
                       </div>
