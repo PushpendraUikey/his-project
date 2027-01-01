@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { HeartPulse, Thermometer, Wind, Activity, Plus, FileText, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { api, formatDateTime, age, getVitalStatus, VITAL_STATUS_COLORS, VITAL_RANGES } from '../lib/api';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, StatCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
 const EMPTY_VITALS = { systolic_bp:'', diastolic_bp:'', heart_rate:'', temperature:'', spo2:'', respiratory_rate:'', weight_kg:'', height_cm:'' };
+const NO_DETAILS = { vitals: [], notes: [] };
 const EMPTY_NOTE = { note_type: 'nursing', note_content: '' };
 
 export default function Nurse() {
@@ -17,8 +18,9 @@ export default function Nurse() {
   const [loading, setLoading]       = useState(false);
   const [error, setError]           = useState('');
   const [selected, setSelected]     = useState(null);
-  const [vitals, setVitals]         = useState([]);
-  const [notes, setNotes]           = useState([]);
+  const [details, setDetails]       = useState(null); // { vitals, notes } of the open patient, null until loaded
+  const { vitals, notes }           = details || NO_DETAILS;
+  const openId                      = useRef(null);   // admission on screen, to ignore late replies for others
   const [detailTab, setDetailTab]   = useState('vitals');
   const [showVitals, setShowVitals] = useState(false);
   const [showNote, setShowNote]     = useState(false);
@@ -38,11 +40,18 @@ export default function Nurse() {
   useEffect(() => { load(); }, [load]);
 
   async function openPatient(adm) {
-    setSelected(adm); setDetailTab('vitals');
+    openId.current = adm.admission_id;
+    setSelected(adm); setDetails(null); setDetailTab('vitals'); setError('');
     // Unsaved entries belong to the patient they were typed for
     if (adm.admission_id !== selected?.admission_id) { setVitalsForm(EMPTY_VITALS); setNoteForm(EMPTY_NOTE); }
-    const [v, n] = await Promise.all([api.getVitals(adm.admission_id), api.getNotes(adm.admission_id)]);
-    setVitals(v); setNotes(n);
+    try { await loadDetails(adm.admission_id); }
+    catch (e) { if (openId.current === adm.admission_id) setError(e.message); }
+  }
+
+  // The reply may arrive after the nurse has opened another patient
+  async function loadDetails(admissionId) {
+    const [vitals, notes] = await Promise.all([api.getVitals(admissionId), api.getNotes(admissionId)]);
+    if (openId.current === admissionId) setDetails({ vitals, notes });
   }
 
   async function submitVitals(e) {
@@ -51,9 +60,8 @@ export default function Nurse() {
       const payload = { admission_id: selected.admission_id, recorded_by: nurseId };
       Object.entries(vitalsForm).forEach(([k, v]) => { if (v !== '') payload[k] = parseFloat(v); });
       await api.recordVitals(payload);
-      const v = await api.getVitals(selected.admission_id);
-      setVitals(v); setShowVitals(false);
-      setVitalsForm(EMPTY_VITALS);
+      setShowVitals(false); setVitalsForm(EMPTY_VITALS);
+      await loadDetails(selected.admission_id);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -62,8 +70,8 @@ export default function Nurse() {
     e.preventDefault(); setSaving(true); setError('');
     try {
       await api.addNote({ admission_id: selected.admission_id, author_id: nurseId, ...noteForm });
-      const n = await api.getNotes(selected.admission_id);
-      setNotes(n); setShowNote(false); setNoteForm(EMPTY_NOTE);
+      setShowNote(false); setNoteForm(EMPTY_NOTE);
+      await loadDetails(selected.admission_id);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -268,7 +276,9 @@ export default function Nurse() {
               ))}
             </div>
 
-            {detailTab === 'vitals' ? (
+            {!details ? (
+              !error && <div className="flex justify-center py-16"><Spinner /></div>
+            ) : detailTab === 'vitals' ? (
               <div className="space-y-3">
                 {vitals.length === 0 ? <EmptyState icon={Activity} message="No vitals recorded yet" /> :
                   vitals.map((v, i) => (

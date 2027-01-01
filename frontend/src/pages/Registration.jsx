@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, UserPlus, User, Phone, Mail, Edit2, ChevronRight, History } from 'lucide-react';
 import { api, formatDate, formatDateTime, age, today } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -113,6 +113,7 @@ export default function Registration() {
   const [selected, setSelected]    = useState(null);
   const [versions, setVersions]    = useState([]);
   const [versionLoading, setVersionLoading] = useState(false);
+  const openId                     = useRef(null); // patient on screen, to ignore late replies for others
   const [activeTab, setActiveTab]  = useState('info');
 
   const load = useCallback(async (q = '') => {
@@ -168,12 +169,11 @@ export default function Registration() {
     setVersionLoading(true);
     try {
       const versionData = await api.getPatientVersions(patientId);
-      setVersions(versionData);
+      if (openId.current === patientId) setVersions(versionData);
     } catch (e) {
       console.error('Error loading versions:', e);
-      setVersions([]);
     } finally {
-      setVersionLoading(false);
+      if (openId.current === patientId) setVersionLoading(false);
     }
   }
 
@@ -280,9 +280,11 @@ export default function Registration() {
               <tbody>
                 {patients.map(p => (
                   <tr key={p.patient_id} className="table-row" onClick={() => {
+                    openId.current = p.patient_id;
                     setSelected(p);
                     setActiveTab('info');
                     setVersions([]);
+                    setVersionLoading(false);
                   }}>
                     <td className="td font-mono text-cyan-400 text-xs">{p.mrn}</td>
                     <td className="td">
