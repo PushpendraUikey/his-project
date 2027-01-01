@@ -202,7 +202,7 @@ export const VITAL_RANGES = {
   diastolic_bp:    { critical_low: 50, low: 60, high: 90, critical_high: 120 },
   heart_rate:      { critical_low: 40, low: 60, high: 100, critical_high: 150 },
   temperature:     { critical_low: 35.0, low: 36.1, high: 37.5, critical_high: 39.5 },
-  spo2:            { critical_low: 85, low: 94, high: 100, critical_high: 101 },
+  spo2:            { critical_low: 90, low: 94, high: 100, critical_high: 101 },
   respiratory_rate:{ critical_low: 8, low: 12, high: 20, critical_high: 30 },
 };
 
@@ -214,6 +214,23 @@ export function getVitalStatus(key, value) {
   if (v <= r.critical_low || v >= r.critical_high) return 'critical';
   if (v < r.low || v > r.high) return 'warning';
   return 'normal';
+}
+
+const VITAL_LABELS = {
+  spo2: ['SpO₂', '%'], systolic_bp: ['Systolic BP', ''], diastolic_bp: ['Diastolic BP', ''],
+  heart_rate: ['Heart rate', ''], respiratory_rate: ['Breathing rate', ''], temperature: ['Temp', '°C'],
+};
+
+// The critical values among a patient's vitals, such as ['SpO₂ 84%']. Missing values do not count.
+export const criticalVitals = (vitals) =>
+  Object.entries(VITAL_LABELS)
+    .filter(([key]) => getVitalStatus(key, vitals?.[key]) === 'critical')
+    .map(([key, [label, unit]]) => `${label} ${vitals[key]}${unit}`);
+
+// Blood pressure is as bad as the worse of its two numbers
+export function getBpStatus({ systolic_bp, diastolic_bp }) {
+  const both = [getVitalStatus('systolic_bp', systolic_bp), getVitalStatus('diastolic_bp', diastolic_bp)];
+  return ['critical', 'warning'].find(status => both.includes(status)) || 'normal';
 }
 
 export const VITAL_STATUS_COLORS = {
