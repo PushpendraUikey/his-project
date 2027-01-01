@@ -75,7 +75,7 @@ function buildFHIRPatient(patient) {
     gender: patient.gender === 'male' ? 'male'
            : patient.gender === 'female' ? 'female'
            : 'unknown',
-    birthDate: patient.dob ? String(patient.dob).slice(0, 10) : undefined,
+    birthDate: patient.dob || undefined,
     address: addr.line1 ? [{
       use: 'home',
       line: [addr.line1],

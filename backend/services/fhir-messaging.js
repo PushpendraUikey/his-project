@@ -41,7 +41,7 @@ function buildPatient(patient) {
       ...(patient.email ? [{ system: 'email', value: patient.email }] : []),
     ],
     gender: patient.gender === 'male' ? 'male' : patient.gender === 'female' ? 'female' : 'unknown',
-    birthDate: patient.dob ? String(patient.dob).slice(0, 10) : undefined,
+    birthDate: patient.dob || undefined,
     address: addr.line1 ? [{ use: 'home', line: [addr.line1], city: addr.city, state: addr.state, postalCode: addr.pincode, country: 'IN' }] : [],
   };
 }

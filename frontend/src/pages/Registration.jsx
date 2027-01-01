@@ -143,7 +143,7 @@ export default function Registration() {
   function openEdit(p) {
     setForm({
       first_name: p.first_name, last_name: p.last_name,
-      dob: p.dob?.slice(0, 10) || '', gender: p.gender,
+      dob: p.dob || '', gender: p.gender,
       blood_group: p.blood_group || '', national_id: p.national_id || '',
       phone: p.phone || '', email: p.email || '',
       address: p.address || { line1: '', city: '', state: '', pincode: '' },

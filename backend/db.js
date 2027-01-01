@@ -4,6 +4,10 @@ dotenv.config();
 
 const { Pool } = pg;
 
+// Keep plain dates such as a birth date as 'YYYY-MM-DD'. As a Date object they become
+// midnight on the server, which is the previous day in UTC and so in our JSON.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
 const pool = new Pool({
   host:     process.env.DB_HOST     || 'localhost',
   port:     parseInt(process.env.DB_PORT || '5432'),
