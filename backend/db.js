@@ -1,5 +1,6 @@
 import pg from 'pg';
 import dotenv from 'dotenv';
+import { HOSPITAL_TIME_ZONE } from './dates.js';
 dotenv.config();
 
 const { Pool } = pg;
@@ -14,6 +15,7 @@ const pool = new Pool({
   database: process.env.DB_NAME     || 'his_db_3',
   user:     process.env.DB_USER     || 'postgres',
   password: process.env.DB_PASSWORD || '',
+  options:  `-c timezone=${HOSPITAL_TIME_ZONE}`, // so CURRENT_DATE is the hospital's date
 });
 
 pool.on('error', (err) => {

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import pool from '../db.js';
-import { todayForNumber } from '../dates.js';
+import { today, todayForNumber } from '../dates.js';
 import { requireRole } from './auth.js';
 
 const router = Router();
@@ -22,11 +22,10 @@ const validateLastName = (name) => {
 };
 
 const validateDOB = (dob) => {
-  if (!dob || typeof dob !== 'string') return false;
-  const date = new Date(dob);
-  if (isNaN(date.getTime())) return false;
-  // Must be a valid date and <= today
-  return date <= new Date();
+  if (typeof dob !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return false;
+  if (isNaN(new Date(dob).getTime())) return false;
+  // Both are YYYY-MM-DD, so they compare in date order
+  return dob <= today();
 };
 
 const validateGender = (gender) => {
@@ -100,7 +99,7 @@ const validatePatientData = (data) => {
   }
 
   if (!validateDOB(data.dob)) {
-    errors.push('dob is required, must be a valid date, and must be <= today');
+    errors.push('dob is required, must be a valid date (YYYY-MM-DD), and must be <= today');
   }
 
   if (!validateGender(data.gender)) {

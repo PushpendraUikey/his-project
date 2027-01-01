@@ -1,4 +1,4 @@
-// Birth dates are kept exactly as entered
+// Birth dates: never moved by a day, and today is accepted from midnight in India
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, newPatient } from './helpers.js';
@@ -40,4 +40,24 @@ test('FHIR carries the full birth date', async () => {
   const message = await app.value('SELECT fhir_bundle FROM hie_message_log WHERE admission_id=$1', [admission_id]);
   const patient = message.entry.map(e => e.resource).find(r => r.resourceType === 'Patient');
   assert.equal(patient.birthDate, '1990-01-05');
+});
+
+test('a baby born today can be registered just after midnight, but not one born tomorrow', async (t) => {
+  // 00:30 on 1 February in India, still 31 January in UTC
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-31T19:00:00Z') });
+  assert.equal((await register('2026-02-02')).status, 400);
+  const { status, body } = await register('2026-02-01');
+  assert.equal(status, 201);
+  assert.equal(await saved(body.patient_id), '2026-02-01');
+});
+
+test("the database uses the hospital's date in its own birth date check", async () => {
+  const { default: pool } = await import('../db.js');
+  assert.equal((await pool.query('SHOW timezone')).rows[0].TimeZone, 'Asia/Kolkata');
+});
+
+test('a birth date that is not a plain date is refused', async () => {
+  for (const dob of ['', 'abc', '05/01/1990', '1990-13-01', null, 19900105]) {
+    assert.equal((await register(dob)).status, 400, String(dob));
+  }
 });
