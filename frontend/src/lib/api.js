@@ -157,15 +157,21 @@ export const api = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+// A plain date such as a birth date is read as local midnight, not as midnight UTC
+const toDate = (d) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00` : d);
+
+// Today on this computer as YYYY-MM-DD
+export const today = () => new Date().toLocaleDateString('en-CA');
+
 export const formatDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+  d ? toDate(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
 export const formatDateTime = (d) =>
   d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export const age = (dob) => {
   if (!dob) return '—';
-  return Math.floor((Date.now() - new Date(dob).getTime()) / (365.25 * 24 * 3600 * 1000)) + 'y';
+  return Math.floor((Date.now() - toDate(dob).getTime()) / (365.25 * 24 * 3600 * 1000)) + 'y';
 };
 
 export const ROLE_LABELS = {

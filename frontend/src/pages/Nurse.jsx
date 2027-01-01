@@ -4,6 +4,9 @@ import { api, formatDateTime, age, getVitalStatus, VITAL_STATUS_COLORS, VITAL_RA
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, StatCard } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 
+const EMPTY_VITALS = { systolic_bp:'', diastolic_bp:'', heart_rate:'', temperature:'', spo2:'', respiratory_rate:'', weight_kg:'', height_cm:'' };
+const EMPTY_NOTE = { note_type: 'nursing', note_content: '' };
+
 export default function Nurse() {
   const { user } = useAuth();
   // nurseId is always the logged-in user — never changeable
@@ -20,10 +23,8 @@ export default function Nurse() {
   const [showVitals, setShowVitals] = useState(false);
   const [showNote, setShowNote]     = useState(false);
   const [saving, setSaving]         = useState(false);
-  const [vitalsForm, setVitalsForm] = useState({
-    systolic_bp:'', diastolic_bp:'', heart_rate:'', temperature:'', spo2:'', respiratory_rate:'', weight_kg:'', height_cm:''
-  });
-  const [noteForm, setNoteForm] = useState({ note_type: 'nursing', note_content: '' });
+  const [vitalsForm, setVitalsForm] = useState(EMPTY_VITALS);
+  const [noteForm, setNoteForm] = useState(EMPTY_NOTE);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -38,6 +39,8 @@ export default function Nurse() {
 
   async function openPatient(adm) {
     setSelected(adm); setDetailTab('vitals');
+    // Unsaved entries belong to the patient they were typed for
+    if (adm.admission_id !== selected?.admission_id) { setVitalsForm(EMPTY_VITALS); setNoteForm(EMPTY_NOTE); }
     const [v, n] = await Promise.all([api.getVitals(adm.admission_id), api.getNotes(adm.admission_id)]);
     setVitals(v); setNotes(n);
   }
@@ -50,7 +53,7 @@ export default function Nurse() {
       await api.recordVitals(payload);
       const v = await api.getVitals(selected.admission_id);
       setVitals(v); setShowVitals(false);
-      setVitalsForm({ systolic_bp:'', diastolic_bp:'', heart_rate:'', temperature:'', spo2:'', respiratory_rate:'', weight_kg:'', height_cm:'' });
+      setVitalsForm(EMPTY_VITALS);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
@@ -60,7 +63,7 @@ export default function Nurse() {
     try {
       await api.addNote({ admission_id: selected.admission_id, author_id: nurseId, ...noteForm });
       const n = await api.getNotes(selected.admission_id);
-      setNotes(n); setShowNote(false); setNoteForm({ note_type: 'nursing', note_content: '' });
+      setNotes(n); setShowNote(false); setNoteForm(EMPTY_NOTE);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }

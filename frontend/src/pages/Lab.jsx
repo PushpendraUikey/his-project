@@ -6,6 +6,8 @@ import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, PriorityBadge, Sta
 
 const hasResult = (test) => ['resulted', 'verified'].includes(test.status);
 
+const EMPTY_RESULT = { numeric_value:'', text_value:'', unit:'', reference_range_low:'', reference_range_high:'', abnormal_flag:'', is_critical:false };
+
 export default function Lab() {
   const { user } = useAuth();
   const [orders, setOrders]         = useState([]);
@@ -21,10 +23,7 @@ export default function Lab() {
   const [showResult, setShowResult] = useState(null);
   const [saving, setSaving]         = useState(false);
   const [fhirToast, setFhirToast]   = useState('');
-  const [resultForm, setResultForm] = useState({
-    numeric_value: '', text_value: '', unit: '', reference_range_low: '',
-    reference_range_high: '', abnormal_flag: '', is_critical: false,
-  });
+  const [resultForm, setResultForm] = useState(EMPTY_RESULT);
 
   const showFhir = (msg) => { setFhirToast(msg); setTimeout(() => setFhirToast(''), 5000); };
 
@@ -58,6 +57,12 @@ export default function Lab() {
     finally { setSaving(false); }
   }
 
+  // Starts empty, so a cancelled result never appears under another test or patient
+  function openResult(test) {
+    setError(''); setResultForm(EMPTY_RESULT);
+    setShowResult({ order: selected, test });
+  }
+
   async function handleResult(e) {
     e.preventDefault(); setSaving(true); setError('');
     try {
@@ -70,7 +75,6 @@ export default function Lab() {
         is_critical: resultForm.is_critical,
       });
       setShowResult(null);
-      setResultForm({ numeric_value:'', text_value:'', unit:'', reference_range_low:'', reference_range_high:'', abnormal_flag:'', is_critical:false });
 
       // Refresh orders then check if all tests resulted
       await load();
@@ -355,7 +359,7 @@ export default function Lab() {
                     </span>
                     {!hasResult(t) && selected.order_status !== 'pending' && (
                       <button className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1"
-                        onClick={() => { setError(''); setShowResult({ order: selected, test: t }); }}>
+                        onClick={() => openResult(t)}>
                         <Plus className="w-3 h-3" /> Enter Result
                       </button>
                     )}

@@ -4,6 +4,8 @@ import { api, formatDateTime, age } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState, PriorityBadge } from '../components/ui';
 
+const EMPTY_ORDER = { order_type: 'lab', notes: '', priority: 'routine', tests: [] };
+
 export default function Doctor() {
   const { user } = useAuth();
   const [patients, setPatients]   = useState([]);
@@ -21,9 +23,7 @@ export default function Doctor() {
   const [showTransfer, setShowTransfer] = useState(false);
   const [saving, setSaving]       = useState(false);
   const [fhirToast, setFhirToast] = useState('');
-  const [orderForm, setOrderForm] = useState({
-    order_type: 'lab', notes: '', priority: 'routine', tests: [],
-  });
+  const [orderForm, setOrderForm] = useState(EMPTY_ORDER);
   // Transfer form
   const [txType, setTxType]           = useState('internal');
   const [txBedId, setTxBedId]         = useState('');
@@ -61,7 +61,15 @@ export default function Doctor() {
 
   useEffect(() => { load(); }, [load]);
 
+  function clearTransfer() {
+    setTxType('internal'); setTxBedId(''); setTxFacility(''); setTxAddress(''); setTxReason('');
+  }
+
   async function openPatient(adm) {
+    // Unsaved entries belong to the patient they were typed for
+    if (adm.admission_id !== selected?.admission_id) {
+      setOrderForm(EMPTY_ORDER); setLoincSearch(''); clearTransfer(); setApprovalNotes('');
+    }
     setSelected(adm); setDetailTab('overview'); setCtxLoad(true);
     try {
       setContext(await api.getPatientContext(adm.admission_id));
@@ -78,7 +86,7 @@ export default function Doctor() {
         ...orderForm,
       });
       setShowOrder(false);
-      setOrderForm({ order_type: 'lab', notes: '', priority: 'routine', tests: [] });
+      setOrderForm(EMPTY_ORDER);
       const ctx = await api.getPatientContext(selected.admission_id);
       setContext(ctx);
       // If lab order was created, no FHIR ORU yet — that fires when results are finalised
@@ -121,7 +129,7 @@ export default function Doctor() {
         showFhir(`✅ FHIR ADT A02 (Transfer) sent to HIE → ${txType === 'external' ? txFacility : 'internal ward'}`);
       } catch { showFhir('⚠️ FHIR ADT message failed'); }
       setShowTransfer(false);
-      setTxBedId(''); setTxFacility(''); setTxAddress(''); setTxReason('');
+      clearTransfer();
       // Reload patient list
       load();
       setSelected(null); setContext(null);

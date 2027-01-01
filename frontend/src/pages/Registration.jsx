@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Search, UserPlus, User, Phone, Mail, Edit2, ChevronRight, History } from 'lucide-react';
-import { api, formatDate, formatDateTime, age } from '../lib/api';
+import { api, formatDate, formatDateTime, age, today } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader, Spinner, ErrorBanner, Modal, EmptyState } from '../components/ui';
 
@@ -34,12 +34,8 @@ function validateForm(form) {
   // Date of Birth
   if (!form.dob) {
     errors.dob = 'Date of birth is required';
-  } else {
-    const dobDate = new Date(form.dob);
-    const today = new Date();
-    if (dobDate > today) {
-      errors.dob = 'Date of birth cannot be in the future';
-    }
+  } else if (form.dob > today()) {
+    errors.dob = 'Date of birth cannot be in the future';
   }
 
   // Gender
@@ -143,7 +139,7 @@ export default function Registration() {
   function openEdit(p) {
     setForm({
       first_name: p.first_name, last_name: p.last_name,
-      dob: p.dob?.slice(0, 10) || '', gender: p.gender,
+      dob: p.dob || '', gender: p.gender,
       blood_group: p.blood_group || '', national_id: p.national_id || '',
       phone: p.phone || '', email: p.email || '',
       address: p.address || { line1: '', city: '', state: '', pincode: '' },
@@ -515,7 +511,7 @@ export default function Registration() {
                   type="date"
                   value={form.dob}
                   onChange={e => set('dob', e.target.value)}
-                  max={new Date().toISOString().slice(0, 10)}
+                  max={today()}
                 />
                 {errors.dob && <p className="text-xs text-red-500 mt-1">{errors.dob}</p>}
               </div>
