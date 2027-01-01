@@ -212,28 +212,27 @@ const HISTORY_FIELDS = ['first_name', 'last_name', 'dob', 'gender', 'blood_group
 // GET /patients/:id/versions - What each edit changed, newest first, ending with the registration
 router.get('/patients/:id/versions', registrationOnly, async (req, res) => {
   try {
+    // "before" holds the details as they were before each edit, and who made that edit and when.
+    // Both are read in one statement, so an edit saved meanwhile is either in both or in neither.
     const { rows: [patient] } = await pool.query(
-      `SELECT p.*, pr.full_name AS registered_by
+      `SELECT p.*, pr.full_name AS registered_by,
+         (SELECT COALESCE(json_agg(v ORDER BY v.version), '[]')
+          FROM (SELECT pv.*, e.full_name AS edited_by
+                FROM patient_versions pv LEFT JOIN providers e ON e.provider_id = pv.changed_by
+                WHERE pv.patient_id = p.patient_id) v) AS before
        FROM patients p LEFT JOIN providers pr ON pr.provider_id = p.created_by
        WHERE p.patient_id = $1`,
       [req.params.id]
     );
     if (!patient) return res.status(404).json({ error: 'Patient not found' });
-
-    // Each row holds the details as they were before an edit, and who made that edit and when
-    const { rows: before } = await pool.query(
-      `SELECT pv.*, pr.full_name AS edited_by
-       FROM patient_versions pv LEFT JOIN providers pr ON pr.provider_id = pv.changed_by
-       WHERE pv.patient_id = $1 ORDER BY pv.version`,
-      [req.params.id]
-    );
+    const { before } = patient;
 
     const edits = before.map((old, i) => {
       const now = before[i + 1] || patient;
       return {
         version: now.version,
         changed_by: old.edited_by,
-        changed_at: old.archived_at,
+        changed_at: new Date(old.archived_at),
         changes: HISTORY_FIELDS
           .filter(field => JSON.stringify(old[field]) !== JSON.stringify(now[field]))
           .map(field => ({ field, from: old[field], to: now[field] })),

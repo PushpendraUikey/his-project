@@ -1,6 +1,7 @@
 // The patient's history: what each edit changed, when and by whom
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { startApp, newPatient } from './helpers.js';
 
 let app, first, second, path;
@@ -49,4 +50,37 @@ test('a patient who was never edited has only the registration', async () => {
 
 test('an unknown patient is not found', async () => {
   assert.equal((await first.get('/registration/patients/00000000-0000-0000-0000-000000000000/versions')).status, 404);
+});
+
+test('an edit saved while the history is being read does not mix old and new details', async () => {
+  const { body: { patient_id: id } } = await first.post('/registration/patients', newPatient());
+  const locks = (granted) => `EXISTS (SELECT 1 FROM pg_locks WHERE granted = ${granted}
+    AND relation = 'patient_versions'::regclass AND (NOT granted OR mode = 'AccessExclusiveLock'))`;
+
+  // Holds the versions table until the history request is waiting to read it, then saves an edit.
+  // If the patient were read separately, before the versions, it would still have the old details.
+  const edit = app.rows(`
+    BEGIN;
+    LOCK TABLE patient_versions;
+    DO $$ BEGIN
+      FOR i IN 1..1000 LOOP
+        IF ${locks(false)} THEN RETURN; END IF;
+        PERFORM pg_sleep(0.01);
+      END LOOP;
+      RAISE EXCEPTION 'The history request never read the versions';
+    END $$;
+    INSERT INTO patient_versions (patient_id, version, mrn, first_name, last_name, dob, gender, phone, address)
+      SELECT patient_id, version, mrn, first_name, last_name, dob, gender, phone, address
+      FROM patients WHERE patient_id = '${id}';
+    UPDATE patients SET phone = '9222222222', version = 2 WHERE patient_id = '${id}';
+    COMMIT;`);
+  while (!(await app.value(`SELECT ${locks(true)}`))) await sleep(10);
+  const [{ body: during }] = await Promise.all([first.get(`/registration/patients/${id}/versions`), edit]);
+  const { body: later } = await first.get(`/registration/patients/${id}/versions`);
+  assert.deepEqual(later.map(v => [v.version, v.changes]), [
+    [2, [{ field: 'phone', from: '9000000000', to: '9222222222' }]],
+    [1, []],
+  ]);
+  // The history from just before the edit or from just after it, never a mix
+  assert.deepEqual(during, later.slice(-during.length));
 });
